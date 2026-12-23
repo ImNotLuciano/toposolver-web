@@ -615,6 +615,79 @@ function animProgressAt(elapsed,start){const b=[0,.25,.55,.78,.92,1],w=[1.2,2.4,
 function startAnimation(resume=false){if(!resume||progress>=1)setProgress(0);$("play").textContent="⏸ Pausa";
  const start=progress,t0=performance.now();cancelAnimationFrame(timer);
  const tick=now=>{setProgress(animProgressAt(now-t0,start));if(progress<1)timer=requestAnimationFrame(tick)};timer=requestAnimationFrame(tick)}
+
+// --- Gemini: costruzione del disegno + calcoli (verificati da TopoSolver) ---
+let geminiCache={};
+async function geminiSolvePlan(trace,data,extra=""){
+  const key=trace+"|"+data+"|"+extra;
+  if(geminiCache[key])return geminiCache[key];
+  const prompt=`Sei il motore di calcolo e costruzione geometrica di TopoSolver, programma italiano di topografia.
+Risolvi l'esercizio seguente. Fai TU i calcoli e TU la costruzione del disegno: devi calcolare le coordinate di TUTTI i punti (anche quelli incogniti) e dichiarare segmenti, diagonali, circonferenze e aree da disegnare.
+Rispondi SOLO con JSON valido, senza markdown, in questo formato:
+{"metodo":"nome del metodo","costruzione":["A=(0,0)","B=(120,0)","AB=segment(A,B)","S=area(A,B,C)"],"passaggi":[{"titolo":"...","perche":"perché questo calcolo è possibile con i dati utili noti","formula":"formula base","sostituzione":"sostituzione numerica","risultato":"risultato con unità"}],"risultati":["BC = 80,4043 m"],"verifica":"controllo finale"}
+Comandi di costruzione ammessi (uno per riga): Nome=(x,y); AB=segment(A,B); r=line(A,B); r=ray(A,B); c=circle(O,radius=5); M=midpoint(A,B); P=intersection(AB,CD); S=area(A,B,C,D).
+Regole: ricontrolla ogni calcolo numerico due volte (radici, seni, conversioni gon/gradi: 200 gon = 180 gradi; azimut in gon da Nord in senso orario, X=X0+d·sin(az), Y=Y0+d·cos(az)); coordinate in metri con punto decimale; angoli in gon se la traccia usa gon, altrimenti gradi; titoli dei passaggi chiari; ogni passaggio con obiettivo nel titolo, perché, formula base, sostituzione e risultato; risultati finali con 4 decimali e unità; se un dato è insufficiente o incoerente, dillo in "verifica" e lascia costruzione vuota.
+TRACCIA:
+${trace||"(nessuna traccia, usa i dati)"}
+DATI CONFERMATI:
+${data}
+${extra}`;
+  const k=($("geminiKey").value||"").trim();
+  const res=await fetch(GEMINI_PROXY||"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",{
+    method:"POST",headers:Object.assign({"Content-Type":"application/json"},GEMINI_PROXY?{}:{"x-goog-api-key":k}),
+    body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0,responseMimeType:"application/json"}})});
+  if(!res.ok)throw new Error("Gemini: errore "+res.status);
+  const json=await res.json();
+  const text=(json.candidates?.[0]?.content?.parts||[]).map(x=>x.text||"").join("").trim().replace(/^```(?:json)?|```$/g,"");
+  const plan=JSON.parse(text);
+  geminiCache[key]=plan;return plan;
+}
+function geminiCaseFromPlan(plan){
+  if(!plan||!Array.isArray(plan.costruzione)||!plan.costruzione.length)throw new Error("Gemini non ha prodotto una costruzione.");
+  const built=solveConstruction(plan.costruzione.join("\n"));
+  const steps=(plan.passaggi||[]).map(s=>`PASSAGGIO — ${s.titolo||"calcolo"}\nPerché possiamo farlo: ${s.perche||""}\nFormula base: ${s.formula||""}\nSostituzione: ${s.sostituzione||""}\nRisultato: ${s.risultato||""}`);
+  if(plan.verifica)steps.push(`VERIFICA — controllo finale\nPerché possiamo farlo: confronto i risultati con i dati e con il motore TopoSolver.\nFormula base: coerenza dei risultati\nSostituzione: ${plan.verifica}\nRisultato: verifica completata`);
+  return {...built,steps:steps.length?steps:built.steps,
+    results:(plan.risultati&&plan.risultati.length)?plan.risultati:built.results};
+}
+async function addGeminiMethod(){
+  const trace=$("trace").value.trim(),data=$("data").value.trim();
+  if(!trace&&!data)return;
+  $("status").innerHTML='<span class="ok">Risoluzione locale pronta. Gemini sta costruendo disegno e calcoli…</span>';
+  try{
+    const plan=await geminiSolvePlan(trace,data);
+    const gcase=geminiCaseFromPlan(plan);
+    const localResults=[...(constructionCase?constructionCase.results:[]),
+      ...autoResults.flatMap(r=>r.cases.flatMap(c=>c.results))].join(" ");
+    const nums=s=>(String(s).match(/[+-]?\d+[.,]\d+/g)||[]).map(x=>parseFloat(x.replace(",",".")));
+    const localNums=nums(localResults);
+    let coherent=gcase.results.every(r=>nums(r).every(n=>localNums.some(m=>Math.abs(m-n)<=Math.max(.01,Math.abs(n)*.001))));
+    if(!coherent&&localResults){
+      // Secondo giro: Gemini rifà calcoli e costruzione con la verifica del motore locale
+      $("status").innerHTML='<span class="ok">Gemini ha risposto ma i numeri non tornano: gli faccio rifare calcoli e costruzione con la verifica TopoSolver…</span>';
+      const plan2=await geminiSolvePlan(trace,data,"VERIFICA TOPOSOLVER (valori corretti da rispettare, rifai i passaggi e la costruzione coerenti con questi): "+localResults);
+      const g2=geminiCaseFromPlan(plan2);
+      const coh2=g2.results.every(r=>nums(r).every(n=>localNums.some(m=>Math.abs(m-n)<=Math.max(.01,Math.abs(n)*.001))));
+      if(coh2){plan.metodo=plan2.metodo;Object.assign(gcase,g2);coherent=true}
+    }
+    const method=`Gemini — ${plan.metodo||"costruzione e calcoli"}${coherent?" (verificato)":" (controlla: differenze col motore locale)"}`;
+    if(constructionCase){
+      autoResults=[{method,cases:[gcase],error:""},
+        {method:"Intersezioni geometriche",cases:[constructionCase],error:""}];
+      constructionCase=null;
+    }else{
+      autoResults=[{method,cases:[gcase],error:""},...autoResults];
+    }
+    const ok=autoResults.filter(r=>r.cases.length);
+    $("filter").innerHTML=`<option>Tutti i metodi applicabili</option>`+ok.map(r=>`<option>Solo ${esc(r.method)}</option>`).join("");
+    $("filter").disabled=false;
+    $("status").innerHTML=`<span class="ok">Gemini ha costruito disegno e calcoli (${esc(plan.metodo||"metodo Gemini")}). ${coherent?"Verifica TopoSolver: risultati coerenti.":"Attenzione: qualche risultato differisce dal motore locale, confronta i metodi nel filtro."}</span>`;
+    render();startAnimation();addGeminiMethod();
+  }catch(e){
+    $("status").innerHTML='<span class="ok">Risoluzione locale pronta.</span> Gemini non disponibile per costruzione/calcoli ('+esc(e.message)+'), uso il motore TopoSolver.';
+  }
+}
+
 $("solve").onclick=()=>{
   try{
     let source=$("data").value;
@@ -640,7 +713,7 @@ $("solve").onclick=()=>{
       $("filter").disabled=!ok.length;
     }
     $("status").innerHTML='<span class="ok">Risoluzione automatica completata.</span> Ora scegli cosa mostrare.';
-    render();startAnimation();
+    render();startAnimation();addGeminiMethod();
   }catch(e){
     $("summary").innerHTML="<b>ERRORE</b>\n"+esc(e.message);$("solution").innerHTML="";$("table").innerHTML="";
     $("status").innerHTML='<span class="error">'+esc(e.message)+'</span>';draw();
