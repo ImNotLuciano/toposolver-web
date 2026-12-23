@@ -122,7 +122,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 function dms(x){const u=document.getElementById("unit")?.value||"dms";
  if(u==="deg")return fmt(x)+"°"; if(u==="gon")return fmt(((x*10/9)%400+400)%400)+" gon"; if(u==="rad")return fmt(x*Math.PI/180,6)+" rad";
  let s=Math.round(Math.abs(x)*3600)%(360*3600);return `${x<0&&s?"-":""}${Math.floor(s/3600)}° ${String(Math.floor(s%3600/60)).padStart(2,"0")}' ${String(s%60).padStart(2,"0")}"`}
-function parseNumeric(text){
+function parseNumeric(text){text=greekAngles(text);
   text=text.replace(/\b(AB|AC|BC|XA|YA|XB|YB|Az|d|A|B|C)\s*=\s*(-?\d+(?:[.,]\d+)?)\s*°\s*(\d+(?:[.,]\d+)?)?\s*['′]?\s*(\d+(?:[.,]\d+)?)?\s*["″]?/g,
     (all,k,d,mi,se)=>`${k}=${(d.startsWith("-")?-1:1)*(Math.abs(parseFloat(d.replace(",",".")))+parseFloat((mi||"0").replace(",","."))/60+parseFloat((se||"0").replace(",","."))/3600)}`);
   text=text.replace(/\b(A|B|C|Az)\s*=\s*(-?\d+(?:[.,]\d+)?)\s*gon/gi,(a,k,v)=>`${k}=${parseFloat(v.replace(",","."))*0.9}`);
