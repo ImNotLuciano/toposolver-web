@@ -74,9 +74,9 @@ input[type=range]::-moz-range-thumb{width:46px;height:30px;border:0;background:t
 <div class="row" style="margin:12px 0"><button id="copy">Copia svolgimento</button><button id="download">Scarica TXT</button><button id="print">Stampa/PDF</button></div>
 <div class="summary" id="summary"><b>RIASSUNTO</b>
 Inserisci i dati e premi “risolvi in automatico”.</div>
+<div id="solution"></div>
 <div class="drawingWrap"><div class="toolbar"><button id="tbHome" title="Vista completa">⌂</button><button id="tbBack" title="Fase precedente">←</button><button id="tbForward" title="Fase successiva">→</button><button id="tbZoomIn" title="Zoom avanti">⌕＋</button><button id="tbZoomOut" title="Zoom indietro">⌕−</button><button id="tbSave" title="Salva disegno PNG">💾</button></div>
 <svg id="drawing" role="img" aria-label="Disegno topografico"></svg></div>
-<div id="solution"></div>
 </div>
 <div id="tablePane" hidden><h2>Tabella risultati</h2><table><thead><tr><th>Grandezza</th><th>Risultato</th></tr></thead><tbody id="table"></tbody></table></div>
 </section>
@@ -104,6 +104,7 @@ function parseNumeric(text){
 }
 function triangleCase(d,steps){
   const c=d.AB,b=d.AC;
+  steps=[...steps,`VERIFICA FINALE\nSomma angoli: A + B + C = ${dms(d.A)} + ${dms(d.B)} + ${dms(d.C)} = ${dms(d.A+d.B+d.C)}\nPerimetro: AB + AC + BC = ${fmt(d.AB)} + ${fmt(d.AC)} + ${fmt(d.BC)} = ${fmt(d.AB+d.AC+d.BC)} m\nArea — Formula base: S = (AB·AC·sen(A)) / 2\nSostituzione: S = (${fmt(d.AB)}·${fmt(d.AC)}·sen(${dms(d.A)})) / 2\nRisultato: S = ${fmt(c*b*sin(d.A)/2)} m²`];
   return {values:{...d},steps,results:[...Object.keys(S).map(k=>`${k} = ${fmt(d[k])} m`),...["A","B","C"].map(k=>`${k} = ${dms(d[k])}`),`Area = ${fmt(c*b*sin(d.A)/2)} m²`],
     points:{A:[0,0],B:[c,0],C:[b*cos(d.A),b*sin(d.A)]},lines:[],circles:[],polygons:[],derived:[]};
 }
@@ -127,7 +128,7 @@ function solveMethod(v,method){
     if(ang.length!==2)throw new Error("Servono esattamente due angoli noti.");
     const k=["A","B","C"].find(x=>!ang.includes(x)),t=180-g[ang[0]]-g[ang[1]];
     if(t<=0)throw new Error("La somma dei due angoli deve essere minore di 180°.");
-    return [{steps:[`${k} = 180° − ${dms(g[ang[0]])} − ${dms(g[ang[1]])} = ${dms(t)}`],results:[`${k} = ${dms(t)}`],points:{},lines:[],circles:[],polygons:[],derived:[]}];
+    return [{steps:[`PASSAGGIO — angolo ${k} con la somma degli angoli interni\nFormula base: ${k} = 180° − ${ang[0]} − ${ang[1]}\nSostituzione: ${k} = 180° − ${dms(g[ang[0]])} − ${dms(g[ang[1]])}\nRisultato: ${k} = ${dms(t)}`],results:[`${k} = ${dms(t)}`],points:{},lines:[],circles:[],polygons:[],derived:[]}];
   }
   if(Object.keys(g).length!==3||!sides.length)throw new Error("Servono esattamente tre dati, con almeno un lato.");
   let cases=[];
@@ -137,12 +138,13 @@ function solveMethod(v,method){
       const u=Object.keys(S).find(k=>!sides.includes(k)),K=S[u],[p,q]=sides;
       if(ang.length!==1||ang[0]!==K)throw new Error(`Carnot diretto richiede l'angolo compreso ${K}.`);
       d[u]=Math.sqrt(d[p]**2+d[q]**2-2*d[p]*d[q]*cos(d[K]));
-      st.push(`${u}² = ${p}² + ${q}² − 2·${p}·${q}·cos ${K}\n${u} = ${fmt(d[u])} m`);
+      const radicand=d[p]**2+d[q]**2-2*d[p]*d[q]*cos(d[K]);
+      st.push(`PASSAGGIO — lato ${u} con il Teorema di Carnot\nObiettivo: calcolare ${u}, opposto all'angolo ${K}.\nFormula base: ${u}² = ${p}² + ${q}² − 2·${p}·${q}·cos(${K})\nSostituzione: ${u}² = ${fmt(d[p])}² + ${fmt(d[q])}² − 2·${fmt(d[p])}·${fmt(d[q])}·cos(${dms(d[K])})\nCalcolo: ${u}² = ${fmt(radicand)} m²\nRisultato: ${u} = √${fmt(radicand)} = ${fmt(d[u])} m`);
     }else if(sides.length!==3)throw new Error("Carnot richiede due lati e angolo compreso, oppure tre lati.");
     const a=Object.keys(S).map(k=>d[k]); if(2*Math.max(...a)>=a.reduce((x,y)=>x+y,0))throw new Error("I tre lati non formano un triangolo.");
     for(const [s,K] of Object.entries(S)) if(!(K in d)){
       const [p,q]=Object.keys(S).filter(k=>k!==s),c=(d[p]**2+d[q]**2-d[s]**2)/(2*d[p]*d[q]);d[K]=acos(c);
-      st.push(`cos ${K} = (${p}² + ${q}² − ${s}²) / (2·${p}·${q}) = ${fmt(c,6)}\n${K} = ${dms(d[K])}`);
+      st.push(`PASSAGGIO — angolo ${K} con il Teorema di Carnot\nObiettivo: calcolare ${K}, opposto al lato ${s}.\nFormula base: cos(${K}) = (${p}² + ${q}² − ${s}²) / (2·${p}·${q})\nSostituzione: cos(${K}) = (${fmt(d[p])}² + ${fmt(d[q])}² − ${fmt(d[s])}²) / (2·${fmt(d[p])}·${fmt(d[q])})\nCalcolo: cos(${K}) = ${fmt(c,6)}\nRisultato: ${K} = arccos(${fmt(c,6)}) = ${dms(d[K])}`);
     }
     cases=[triangleCase(d,st)];
   }else if(method==="Teorema dei seni"){
@@ -154,16 +156,16 @@ function solveMethod(v,method){
       if(x>1+1e-12)throw new Error("Nessun triangolo possibile.");
       const r=Math.asin(Math.min(1,x))*180/Math.PI;
       starts=[...new Set([r,180-r])].filter(t=>t+g[P]<180-1e-9).sort((a,b)=>a-b)
-        .map(t=>[{...g,[K]:t},[`sen ${K} = ${o}·sen ${P} / ${pair} = ${fmt(x,6)}\n${K} = ${dms(t)}`]]);
+        .map(t=>[{...g,[K]:t},[`PASSAGGIO — angolo ${K} con il Teorema dei seni\nObiettivo: calcolare ${K}, opposto al lato ${o}.\nFormula base: ${o}/sen(${K}) = ${pair}/sen(${P})  ⇒  sen(${K}) = ${o}·sen(${P}) / ${pair}\nSostituzione: sen(${K}) = ${fmt(g[o])}·sen(${dms(g[P])}) / ${fmt(g[pair])}\nCalcolo: sen(${K}) = ${fmt(x,6)}\nRisultato: ${K} = arcsen(${fmt(x,6)}) = ${dms(t)}`]]);
     }
     for(let [d,st] of starts){
       const K=["A","B","C"].find(k=>!(k in d)),h=["A","B","C"].filter(k=>k in d);
       d[K]=180-d[h[0]]-d[h[1]]; if(d[K]<=0)throw new Error("La somma degli angoli supera 180°.");
-      st.push(`${K} = 180° − ${dms(d[h[0]])} − ${dms(d[h[1]])} = ${dms(d[K])}`);
+      st.push(`PASSAGGIO — angolo ${K} con la somma degli angoli interni\nObiettivo: calcolare l'angolo mancante ${K}.\nFormula base: ${K} = 180° − ${h[0]} − ${h[1]}\nSostituzione: ${K} = 180° − ${dms(d[h[0]])} − ${dms(d[h[1]])}\nRisultato: ${K} = ${dms(d[K])}`);
       const p=Object.keys(S).find(s=>s in d);
       for(const [s,A] of Object.entries(S)) if(!(s in d)){
         d[s]=d[p]*sin(d[A])/sin(d[S[p]]);
-        st.push(`${s} = ${p}·sen ${A} / sen ${S[p]} = ${fmt(d[s])} m`);
+        st.push(`PASSAGGIO — lato ${s} con il Teorema dei seni\nObiettivo: calcolare ${s}, opposto all'angolo ${A}.\nFormula base: ${s}/sen(${A}) = ${p}/sen(${S[p]})  ⇒  ${s} = ${p}·sen(${A}) / sen(${S[p]})\nSostituzione: ${s} = ${fmt(d[p])}·sen(${dms(d[A])}) / sen(${dms(d[S[p]])})\nRisultato: ${s} = ${fmt(d[s])} m`);
       }
       cases.push(triangleCase(d,st));
     }
@@ -406,9 +408,9 @@ function addRow(result,suffix=""){
   $("table").appendChild(tr);
 }
 function draw(){
-  const svg=$("drawing"),cases=drawingCases();
+  const svg=$("drawing"),cases=drawingCases(),dark=document.body.classList.contains("dark"),ink=dark?"#f8fafc":"#17202a",muted=dark?"#cbd5e1":"#5b6b7a",grid=dark?"rgba(148,197,255,.20)":"#e3eaf1";
   $("phase").textContent=phaseText(progress);$("progress").value=Math.round(progress*100);
-  if(!cases.length){svg.innerHTML=`<text x="50%" y="50%" text-anchor="middle" fill="#5b6b7a">Nessun disegno geometrico disponibile</text>`;return}
+  if(!cases.length){svg.innerHTML=`<text x="50%" y="50%" text-anchor="middle" fill="${muted}">Nessun disegno geometrico disponibile</text>`;return}
   const W=svg.clientWidth||900,H=svg.clientHeight||520;svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
   let html="";
   cases.forEach((c,ci)=>{
@@ -417,22 +419,22 @@ function draw(){
     (c.circles||[]).forEach(o=>bounds.push([o.center[0]-o.radius,o.center[1]-o.radius],[o.center[0]+o.radius,o.center[1]+o.radius]));
     let minX=Math.min(...bounds.map(p=>p[0])),maxX=Math.max(...bounds.map(p=>p[0])),
         minY=Math.min(...bounds.map(p=>p[1])),maxY=Math.max(...bounds.map(p=>p[1]));
-    const pad=Math.max(maxX-minX,maxY-minY,1)*.14;minX-=pad;maxX+=pad;minY-=pad;maxY+=pad;
+    const pad=Math.max(maxX-minX,maxY-minY,1)*.20;minX-=pad;maxX+=pad;minY-=pad;maxY+=pad;
     const scale=Math.min((w-70)/(maxX-minX),(H-90)/(maxY-minY))*zoom;
     const ox=x0+(w-(maxX-minX)*scale)/2,oy=(H-(maxY-minY)*scale)/2;
     const X=p=>ox+(p[0]-minX)*scale,Y=p=>H-oy-(p[1]-minY)*scale;
     const sense=$("sense").value==="orario"?"GONIOMETRO ORARIO":"GONIOMETRO ANTIORARIO";
-    html+=`<text x="${x0+w/2}" y="24" text-anchor="middle" font-weight="700" fill="currentColor">RAPPRESENTAZIONE CARTESIANA • ${sense}</text><text x="${x0+w/2}" y="46" text-anchor="middle" fill="currentColor">${esc(cases.length>1?"Soluzione "+(ci+1):"Disegno topografico")}</text>`;
+    html+=`<text x="${x0+w/2}" y="30" text-anchor="middle" font-weight="700" fill="${ink}">RAPPRESENTAZIONE CARTESIANA • ${sense}</text><text x="${x0+w/2}" y="54" text-anchor="middle" fill="${ink}">${esc(cases.length>1?"Soluzione "+(ci+1):"Disegno topografico")}</text>`;
     for(let i=0;i<=5;i++){
       const gx=minX+(maxX-minX)*i/5,gy=minY+(maxY-minY)*i/5;
-      html+=`<line x1="${X([gx,0])}" y1="${Y([0,minY])}" x2="${X([gx,0])}" y2="${Y([0,maxY])}" stroke="#e3eaf1"/><line x1="${X([minX,0])}" y1="${Y([0,gy])}" x2="${X([maxX,0])}" y2="${Y([0,gy])}" stroke="#e3eaf1"/>`;
-      html+=`<text x="${X([gx,0])}" y="${H-12}" text-anchor="middle" font-size="11" fill="#5b6b7a">${fmt(gx,0)}</text><text x="${x0+8}" y="${Y([0,gy])+4}" font-size="11" fill="#5b6b7a">${fmt(gy,0)}</text>`;
+      html+=`<line x1="${X([gx,0])}" y1="${Y([0,minY])}" x2="${X([gx,0])}" y2="${Y([0,maxY])}" stroke="${grid}"/><line x1="${X([minX,0])}" y1="${Y([0,gy])}" x2="${X([maxX,0])}" y2="${Y([0,gy])}" stroke="${grid}"/>`;
+      html+=`<text x="${X([gx,0])}" y="${H-12}" text-anchor="middle" font-size="11" fill="${muted}">${fmt(gx,0)}</text><text x="${x0+8}" y="${Y([0,gy])+4}" font-size="11" fill="${muted}">${fmt(gy,0)}</text>`;
     }
     if(minX<0&&maxX>0)html+=`<line x1="${X([0,0])}" y1="${Y([0,minY])}" x2="${X([0,0])}" y2="${Y([0,maxY])}" stroke="#8aa0b4"/>`;
     if(minY<0&&maxY>0)html+=`<line x1="${X([minX,0])}" y1="${Y([0,0])}" x2="${X([maxX,0])}" y2="${Y([0,0])}" stroke="#8aa0b4"/>`;
-    html+=`<text x="${x0+w/2}" y="${H-2}" text-anchor="middle" font-weight="700" fill="currentColor">Asse X (m)</text><text x="${x0+16}" y="${H/2}" text-anchor="middle" font-weight="700" fill="currentColor" transform="rotate(-90 ${x0+16} ${H/2})">Asse Y (m)</text>`;
-    if(minX<0&&maxX>0)html+=`<text x="${X([0,0])+7}" y="${Y([0,maxY])+16}" font-weight="800" fill="currentColor">Y</text>`;
-    if(minY<0&&maxY>0)html+=`<text x="${X([maxX,0])-16}" y="${Y([0,0])-7}" font-weight="800" fill="currentColor">X</text>`;
+    html+=`<text x="${x0+w/2}" y="${H-2}" text-anchor="middle" font-weight="700" fill="${ink}">Asse X (m)</text><text x="${x0+16}" y="${H/2}" text-anchor="middle" font-weight="700" fill="${ink}" transform="rotate(-90 ${x0+16} ${H/2})">Asse Y (m)</text>`;
+    if(minX<0&&maxX>0)html+=`<text x="${X([0,0])+7}" y="${Y([0,maxY])+16}" font-weight="800" fill="${ink}">Y</text>`;
+    if(minY<0&&maxY>0)html+=`<text x="${X([maxX,0])-16}" y="${Y([0,0])-7}" font-weight="800" fill="${ink}">X</text>`;
     for(const poly of c.polygons||[]){
       const fill=stage(progress,.82,1),alpha=highlight===poly.name||highlight==="Perimetro"?.32:.2*fill;
       if(alpha>0)html+=`<polygon points="${poly.vertices.map(p=>`${X(p)},${Y(p)}`).join(" ")}" fill="#1666b0" fill-opacity="${alpha}" stroke="#1666b0" stroke-width="2"/>`;
@@ -453,7 +455,7 @@ function draw(){
       for(let i=0;i<edges;i++){
         const local=Math.max(0,Math.min(1,lineStage*edges-i));if(local<=0)continue;
         const a=pts[i],b=pts[(i+1)%pts.length],end=[a[0]+(b[0]-a[0])*local,a[1]+(b[1]-a[1])*local];
-        html+=`<line x1="${X(a)}" y1="${Y(a)}" x2="${X(end)}" y2="${Y(end)}" stroke="#17202a" stroke-width="2.4" stroke-linecap="round"/>`;
+        html+=`<line x1="${X(a)}" y1="${Y(a)}" x2="${X(end)}" y2="${Y(end)}" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>`;
       }
     }
     for(const o of c.circles||[]){
@@ -468,10 +470,10 @@ function draw(){
         const sweep=$("sense").value==="orario"?1:0,rr=34*stage(progress,.55,.92);
         if(rr>2){const sx=X(p)+rr*Math.cos(a1),sy=Y(p)+rr*Math.sin(a1),ex=X(p)+rr*Math.cos(a2),ey=Y(p)+rr*Math.sin(a2);
           html+=`<path d="M ${sx} ${sy} A ${rr} ${rr} 0 0 ${sweep} ${ex} ${ey}" fill="none" stroke="#c2410c" stroke-width="2.4" marker-end="url(#arrow)"/>`;
-          const mid=a1+d/2,lx=X(p)+58*Math.cos(mid),ly=Y(p)+58*Math.sin(mid);
-          html+=`<rect x="${lx-52}" y="${ly-24}" width="104" height="42" rx="8" fill="white" fill-opacity=".88" stroke="#fdba74"/><text x="${lx}" y="${ly-6}" text-anchor="middle" font-weight="800" fill="#c2410c">${greek[n]}</text><text x="${lx}" y="${ly+12}" text-anchor="middle" font-weight="800" fill="#c2410c">${esc(dms(c.values[n]))}</text>`}});
+          const mid=a1+d/2,lx=X(p)+76*Math.cos(mid),ly=Y(p)+76*Math.sin(mid);
+          html+=`<rect x="${lx-50}" y="${ly-23}" width="100" height="40" rx="8" fill="white" fill-opacity=".88" stroke="#fdba74"/><text x="${lx}" y="${ly-6}" text-anchor="middle" font-weight="800" fill="#c2410c">${greek[n]}</text><text x="${lx}" y="${ly+12}" text-anchor="middle" font-weight="800" fill="#c2410c">${esc(dms(c.values[n]))}</text>`}});
       [["AB","A","B"],["AC","A","C"],["BC","B","C"]].forEach(([s2,a,b])=>{const p=c.points[a],q=c.points[b];
-        html+=`<text x="${(X(p)+X(q))/2}" y="${(Y(p)+Y(q))/2-7}" text-anchor="middle" font-weight="700" fill="currentColor">${fmt(c.values[s2],2)} m</text>`});
+        html+=`<text x="${(X(p)+X(q))/2}" y="${(Y(p)+Y(q))/2-7}" text-anchor="middle" font-weight="700" fill="${ink}">${fmt(c.values[s2],2)} m</text>`});
     }
     for(const [name,p] of Object.entries(c.points)){
       if(!visible.has(name))continue;
@@ -479,7 +481,7 @@ function draw(){
         html+=`<circle cx="${X(p)}" cy="${Y(p)}" r="${highlight===name?18:14}" fill="none" stroke="#1666b0" stroke-width="2.4"/><circle cx="${X(p)}" cy="${Y(p)}" r="24" fill="none" stroke="#1666b0" opacity=".4"/>`;
       html+=`<circle cx="${X(p)}" cy="${Y(p)}" r="${highlight===name?7:5}" fill="#1666b0" stroke="#fff" stroke-width="1.5">${$("coords").checked?`<title>${esc(name)} = (${esc(fmt(p[0]))}; ${esc(fmt(p[1]))})\nX(${esc(name)}) = ${esc(fmt(p[0]))} m\nY(${esc(name)}) = ${esc(fmt(p[1]))} m</title>`:""}</circle>`;
       const label=progress>=1?name:`${name} (${fmt(p[0],2)}; ${fmt(p[1],2)})`;
-      html+=`<text x="${X(p)+9}" y="${Y(p)-9}" font-weight="700" fill="#17202a">${esc(label)}</text>`;
+      html+=`<text x="${X(p)+(name==="B"?12:-18)}" y="${Y(p)+(name==="C"?-14:18)}" font-weight="700" fill="${ink}">${esc(label)}</text>`;
     }
   });
   svg.innerHTML=`<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L7 3L0 6z" fill="#c2410c"/></marker></defs>`+html;
