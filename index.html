@@ -237,8 +237,8 @@ function forwardIntersection(v){
   const dx=B[0]-A[0],dy=B[1]-A[1],AB=Math.hypot(dx,dy);
   const azAB=(Math.atan2(dx,dy)*180/Math.PI+360)%360;
   const gamma=180-alpha-beta;
-  const AC=AB*sin(beta))/sin(gamma));
-  const BC=AB*sin(alpha))/sin(gamma));
+  const AC=AB*sin(beta)/sin(gamma);
+  const BC=AB*sin(alpha)/sin(gamma);
   const azAC=(azAB-alpha+360)%360; // C a sinistra guardando da A verso B
   const C=[A[0]+AC*sin(azAC)),A[1]+AC*cos(azAC))];
   const azBC=(azAB+180+beta)%360;
