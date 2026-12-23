@@ -661,10 +661,10 @@ function geminiCaseFromPlan(plan){
   return {...built,steps:steps.length?steps:built.steps,
     results:(plan.risultati&&plan.risultati.length)?plan.risultati:built.results};
 }
-async function addGeminiMethod(){
+async function verifyWithGemini(){
   const trace=$("trace").value.trim(),data=$("data").value.trim();
   if(!trace&&!data)return;
-  setBusy("Risoluzione locale pronta. Gemini sta costruendo disegno e calcoli…");
+  setBusy("Risoluzione TopoSolver pronta. Gemini sta verificando se è corretta…");
   try{
     const plan=await geminiSolvePlan(trace,data);
     const gcase=geminiCaseFromPlan(plan);
@@ -672,30 +672,12 @@ async function addGeminiMethod(){
       ...autoResults.flatMap(r=>r.cases.flatMap(c=>c.results))].join(" ");
     const nums=s=>(String(s).match(/[+-]?\d+[.,]\d+/g)||[]).map(x=>parseFloat(x.replace(",",".")));
     const localNums=nums(localResults);
-    let coherent=gcase.results.every(r=>nums(r).every(n=>localNums.some(m=>Math.abs(m-n)<=Math.max(.01,Math.abs(n)*.001))));
-    if(!coherent&&localResults){
-      // Secondo giro: Gemini rifà calcoli e costruzione con la verifica del motore locale
-      setBusy("Gemini ha risposto ma i numeri non tornano: gli faccio rifare calcoli e costruzione con la verifica TopoSolver…");
-      const plan2=await geminiSolvePlan(trace,data,"VERIFICA TOPOSOLVER (valori corretti da rispettare, rifai i passaggi e la costruzione coerenti con questi): "+localResults);
-      const g2=geminiCaseFromPlan(plan2);
-      const coh2=g2.results.every(r=>nums(r).every(n=>localNums.some(m=>Math.abs(m-n)<=Math.max(.01,Math.abs(n)*.001))));
-      if(coh2){plan.metodo=plan2.metodo;Object.assign(gcase,g2);coherent=true}
-    }
-    const method=`Gemini — ${plan.metodo||"costruzione e calcoli"}${coherent?" (verificato)":" (controlla: differenze col motore locale)"}`;
-    if(constructionCase){
-      autoResults=[{method,cases:[gcase],error:""},
-        {method:"Intersezioni geometriche",cases:[constructionCase],error:""}];
-      constructionCase=null;
-    }else{
-      autoResults=[{method,cases:[gcase],error:""},...autoResults];
-    }
-    const ok=autoResults.filter(r=>r.cases.length);
-    $("filter").innerHTML=`<option>Tutti i metodi applicabili</option>`+ok.map(r=>`<option>Solo ${esc(r.method)}</option>`).join("");
-    $("filter").disabled=false;
-    $("status").innerHTML=`<span class="ok">Gemini ha costruito disegno e calcoli (${esc(plan.metodo||"metodo Gemini")}). ${coherent?"Verifica TopoSolver: risultati coerenti.":"Attenzione: qualche risultato differisce dal motore locale, confronta i metodi nel filtro."}</span>`;
-    render();startAnimation();addGeminiMethod();
+    const coherent=localResults&&gcase.results.every(r=>nums(r).every(n=>localNums.some(m=>Math.abs(m-n)<=Math.max(.01,Math.abs(n)*.001))));
+    $("status").innerHTML=coherent
+      ?'<span class="ok">✓ Gemini ha verificato: la risoluzione TopoSolver è corretta.</span> Nel filtro scegli solo Carnot, solo seni o entrambi.'
+      :'<span class="ok">Risoluzione TopoSolver pronta.</span> La verifica di Gemini non coincide in tutto: fidati dei metodi TopoSolver nel filtro (solo Carnot, solo seni o entrambi).';
   }catch(e){
-    $("status").innerHTML='<span class="ok">Risoluzione locale pronta.</span> Gemini non disponibile per costruzione/calcoli ('+esc(e.message)+'), uso il motore TopoSolver.';
+    $("status").innerHTML='<span class="ok">Risoluzione TopoSolver pronta.</span> Verifica Gemini non disponibile ('+esc(e.message)+').';
   }
 }
 
@@ -725,7 +707,7 @@ $("solve").onclick=()=>{
       $("filter").disabled=!ok.length;
     }
     $("status").innerHTML='<span class="ok">Risoluzione automatica completata.</span> Ora scegli cosa mostrare.';
-    render();startAnimation();addGeminiMethod();
+    render();startAnimation();verifyWithGemini();
   }catch(e){
     $("summary").innerHTML="<b>ERRORE</b>\n"+esc(e.message);$("solution").innerHTML="";$("table").innerHTML="";
     $("status").innerHTML='<span class="error">'+esc(e.message)+'</span>';draw();
