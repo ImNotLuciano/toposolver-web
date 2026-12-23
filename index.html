@@ -48,7 +48,7 @@ input[type=range]::-moz-range-thumb{width:46px;height:30px;border:0;background:t
 <div class="row" style="margin-top:10px"><button id="photoBtn">Carica foto (OCR)</button><input id="photo" type="file" accept="image/*" hidden></div>
 <div class="step">1. Traccia</div>
 <textarea id="trace" placeholder="Scrivi o incolla la traccia, oppure carica la foto dell'esercizio">Triangolo ABC: AB = 120 m, AC = 85 m, angolo A = 42°. Calcolare gli elementi mancanti.</textarea>
-<div class="row" style="margin-top:10px"><button id="extract">Estrai dati</button><button id="exTriangle">Esempio triangolo</button><button id="ex58">Esempio esercizio 58</button></div>
+<div class="row" style="margin-top:10px"><button id="extract">Estrai dati</button><button id="exTriangle">Esempio triangolo</button></div>
 <div class="step">2. Controlla i dati</div>
 <textarea id="data" spellcheck="false"></textarea>
 <p class="hint">Triangolo: <code>AB=120; AC=85; A=42</code> · angoli anche <code>A=42°30'15"</code>, <code>A=46.5gon</code>, <code>A=0.733rad</code>.<br>Costruzione: punti, <code>segment</code>, <code>line</code>, <code>ray</code>, <code>midpoint</code>, <code>perpendicular</code>, <code>circle</code>, <code>intersection</code>, <code>area</code>.</p>
@@ -517,18 +517,6 @@ $("play").onclick=()=>{if(timer){cancelAnimationFrame(timer);timer=null;$("play"
 $("step").onclick=()=>{cancelAnimationFrame(timer);timer=null;$("play").textContent="▶ Riprendi costruzione";const b=[0,.25,.55,.78,.92,1];setProgress(b.find(x=>x>progress+.001)??1)};
 $("progress").oninput=e=>{cancelAnimationFrame(timer);timer=null;$("play").textContent="▶ Riprendi costruzione";setProgress(e.target.value/100)};
 $("exTriangle").onclick=()=>{$("data").value="AB=120; AC=85; A=42";$("solve").click()};
-$("ex58").onclick=()=>{$("data").value=`A=(330.56,429.80)
-B=(-298.35,269.70)
-C=(-390.68,-411.75)
-D=(762.37,-288.75)
-AB=segment(A,B)
-BC=segment(B,C)
-CD=segment(C,D)
-DA=segment(D,A)
-AC=segment(A,C)
-BD=segment(B,D)
-P=intersection(AC,BD)
-S=area(A,B,C,D)`;$("solve").click()};
 $("copy").onclick=async()=>{await navigator.clipboard.writeText(plain);$("status").textContent="Svolgimento copiato."};
 $("download").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([plain],{type:"text/plain"}));a.download="TopoSolver_svolgimento.txt";a.click();URL.revokeObjectURL(a.href)};
 $("print").onclick=()=>window.print();
