@@ -64,9 +64,6 @@ body,.card,button,textarea,select,input,.pill,.summary,.steps,.selfcheck,.toolba
 <div class="titleRow"><h1>TopoSolver</h1><button id="theme" title="Passa al tema scuro">☾</button></div>
 <div class="row"><button id="newExercise">＋ Nuovo esercizio</button></div>
 <div class="row" style="margin-top:10px"><button id="photoBtn">Carica foto (OCR)</button><input id="photo" type="file" accept="image/*" hidden></div>
-<label style="margin-top:10px">Chiave Gemini API (per leggere bene le foto)</label>
-<input id="geminiKey" type="password" placeholder="Incolla la tua chiave Gemini" autocomplete="off">
-<p class="note">La chiave resta salvata solo in questo browser. Senza chiave uso l'OCR locale.</p>
 <div class="step">1. Traccia</div>
 <textarea id="trace" placeholder="Scrivi o incolla la traccia, oppure carica la foto dell'esercizio">Triangolo ABC: AB = 120 m, AC = 85 m, angolo A = 42°. Calcolare gli elementi mancanti.</textarea>
 <div class="row" style="margin-top:10px"><button id="extract">Estrai dati</button><button id="exTriangle">Esempio triangolo</button></div>
@@ -632,9 +629,8 @@ ${trace||"(nessuna traccia, usa i dati)"}
 DATI CONFERMATI:
 ${data}
 ${extra}`;
-  const k=($("geminiKey").value||"").trim();
   const res=await fetch(GEMINI_PROXY||"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",{
-    method:"POST",headers:Object.assign({"Content-Type":"application/json"},GEMINI_PROXY?{}:{"x-goog-api-key":k}),
+    method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0,responseMimeType:"application/json"}})});
   if(!res.ok)throw new Error("Gemini: errore "+res.status);
   const json=await res.json();
@@ -874,14 +870,10 @@ function ocrScore(text,confidence){
     -(t.match(/[^\w\s=.,;+\-°'"()\/]/g)||[]).length*2;
 }
 
-const GEMINI_KEY_INTEGRATA="";
 const GEMINI_PROXY="https://toposolver.vogliosoldi10078.workers.dev";
 const GEMINI_PROMPT="Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon.";
-$("geminiKey").value=localStorage.getItem("toposolver_gemini_key")||"";
-$("geminiKey").onchange=e=>localStorage.setItem("toposolver_gemini_key",e.target.value.trim());
 async function geminiReadPhoto(file){
-  const key=($("geminiKey").value||"").trim()||(GEMINI_KEY_INTEGRATA.startsWith("INCOLLA")?"":GEMINI_KEY_INTEGRATA);
-  if(!key&&!GEMINI_PROXY)return null;
+  if(!GEMINI_PROXY)return null;
   const bmp=await createImageBitmap(file);
   const scale=Math.min(1,2400/Math.max(bmp.width,bmp.height));
   const c=document.createElement("canvas");
@@ -890,11 +882,11 @@ async function geminiReadPhoto(file){
   const data=c.toDataURL("image/jpeg",0.92).split(",")[1];
   const res=await fetch(GEMINI_PROXY||"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",{
     method:"POST",
-    headers:Object.assign({"Content-Type":"application/json"},GEMINI_PROXY?{}:{"x-goog-api-key":key}),
+    headers:{"Content-Type":"application/json"},
     body:JSON.stringify({contents:[{parts:[{text:GEMINI_PROMPT},
       {inline_data:{mime_type:"image/jpeg",data}}]}],
       generationConfig:{temperature:0}})});
-  if(!res.ok)throw new Error("Gemini API: errore "+res.status+" — controlla la chiave.");
+  if(!res.ok)throw new Error("Gemini API: errore "+res.status+".");
   const json=await res.json();
   const text=(json.candidates?.[0]?.content?.parts||[]).map(x=>x.text||"").join("\n").trim();
   if(!text)throw new Error("Gemini non ha restituito testo.");
