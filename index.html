@@ -116,6 +116,7 @@ Promise.race([font,new Promise(r=>setTimeout(r,1500))]).then(()=>{
 <div class="row" style="margin-top:10px"><button id="extract">Estrai dati</button><button id="exTriangle">Esempio triangolo</button></div>
 <div class="step">2. Controlla i dati</div>
 <textarea id="data" spellcheck="false"></textarea>
+<div class="row" id="greekKeys" style="margin-top:6px"><button type="button">α</button><button type="button">β</button><button type="button">γ</button><button type="button">δ</button><button type="button">ε</button><button type="button">θ</button><button type="button">φ</button><button type="button">ω</button></div>
 <p class="hint">Triangolo: <code>AB=120; AC=85; A=42</code> · angoli anche <code>A=42°30'15"</code>, <code>A=46.5gon</code>, <code>A=0.733rad</code>.<br>Costruzione: punti, <code>segment</code>, <code>line</code>, <code>ray</code>, <code>midpoint</code>, <code>perpendicular</code>, <code>circle</code>, <code>intersection</code>, <code>area</code>.</p>
 <div class="step">Incognite da ricavare</div>
 <textarea id="unknowns" spellcheck="false" placeholder="Es. coordinate di C; area; lati AB, AC"></textarea>
@@ -447,7 +448,8 @@ function solveTriangulation(source){
       steps.push(`PASSAGGIO — angolo mancante triangolo ${vs.join("")}\nPerché possiamo farlo: conosciamo due angoli e la somma è 200 gon.\nFormula base: ${missing} = 200 gon − gli altri due\nRisultato: ${missing} = ${gon(t.angs[missing])}`);
     }
   }
-  const sideName=(a,b)=>[a,b].sort().join("");
+  const order=uniq([...declaredVertices($("trace").value),...tris.flatMap(t=>t.verts)]);
+  const sideName=(a,b)=>orderBy([a,b],order).join("");
   const oppSide=(t,v)=>sideName(...t.verts.filter(x=>x!==v));
   const oppAngle=(t,s)=>t.verts.find(v=>oppSide(t,v)===s);
   // 2) Figura fittizia: ipotizzo il lato noto = 1000 m
@@ -512,9 +514,10 @@ function solveTriangulation(source){
   const ends=[...new Set(tris.flatMap(t=>t.verts))].filter(v=>tris.filter(t=>t.verts.includes(v)).length===1);
   const extra=[];
   if(tris.length>1&&ends.length===2){
-    const [P,Q]=ends.slice().sort(),tp=tris.find(t=>t.verts.includes(P)),tq=tris.find(t=>t.verts.includes(Q));
+    const [P,Q]=orderBy(ends,order),tp=tris.find(t=>t.verts.includes(P)),tq=tris.find(t=>t.verts.includes(Q));
     const W=tp.verts.find(v=>v!==P&&tq.verts.includes(v));
-    if(W&&points[P]&&points[Q]){
+    const ask=$("trace").value+" "+$("unknowns").value;
+    if(W&&points[P]&&points[Q]&&(new RegExp(P+Q+"|"+Q+P).test(ask)||/distanza|diagonal/i.test(ask))){
       // orientamento: primo estremo a sinistra, secondo a destra, vertice comune in alto
       const O=points[P].slice(),E=points[Q].slice(),L=dist(O,E),ux=(E[0]-O[0])/L,uy=(E[1]-O[1])/L;
       const side=-(points[W][0]-O[0])*uy+(points[W][1]-O[1])*ux<0?-1:1;
@@ -609,6 +612,18 @@ function polygonSelfIntersects(v){
     const a=v[i],b=v[(i+1)%v.length],c=v[j],d=v[(j+1)%v.length];
     if(orient(a,b,c)*orient(a,b,d)<0&&orient(c,d,a)*orient(c,d,b)<0)return true;
   }return false;
+}
+function diagonalRows(n,trace){
+  const t=trace+"\n"+$("unknowns").value,cross=/intersez|punto\s+(?:di\s+)?incontro|si\s+incontrano/i.test(t);
+  if(n.length!==4||!(cross||/diagonal/i.test(t)))return [];
+  const d1=n[0]+n[2],d2=n[1]+n[3],out=[`${d1}=segment(${n[0]},${n[2]})`,`${d2}=segment(${n[1]},${n[3]})`];
+  if(cross){
+    const m=t.match(/(?:[Pp]unto|[Ii]ntersezione|[Ii]ncontro)(?:\s+di\s+(?:intersezione|incontro))?\s+([A-Z])\b/);
+    const P=m&&!n.includes(m[1])?m[1]:["P","Q","O","I"].find(x=>!n.includes(x));
+    if(!m&&!new RegExp("\\b"+P+"\\b").test($("unknowns").value))$("unknowns").value+=($("unknowns").value?"; ":"")+"punto di intersezione "+P;
+    out.push(`${P}=intersection(${d1},${d2})`);
+  }
+  return out;
 }
 function solveConstruction(source){
   const points={},lines={},circles={},scalars={},units={},steps=[],objectives=[],warnings=[],polygons=[],derived=[];
@@ -717,7 +732,7 @@ function solveConstruction(source){
     if(m=cmd.match(/^([A-Z][1-9]?)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|rad|°)$/i)){scalars[m[1]]=parseFloat(m[2].replace(",","."));units[m[1]]=m[3];continue}
     throw new Error(`Comando non riconosciuto: ${cmd}`);
   }
-  const segLengths=Object.entries(lines).filter(([,l])=>l.mode==="segment")
+  const segLengths=Object.entries(lines).filter(([n,l])=>l.mode==="segment"&&!n.startsWith("__"))
     .map(([n,l])=>`${n} = ${fmt(dist(l.p1,l.p2))} m`);
   const results=[...Object.entries(points).map(([n,p])=>`${n} = ${pt(p)} m`),...segLengths,
     ...Object.entries(scalars).map(([n,v])=>`${n} = ${fmt(v)} ${units[n]}`)];
@@ -771,7 +786,7 @@ function render(){
     }
     sol.innerHTML=html;plain=text.join("\n");
   }
-  draw();
+  labelSelfCheck();draw();
 }
 function addRow(result,suffix=""){
   const i=result.lastIndexOf(" = "),name=i>=0?result.slice(0,i):result,val=i>=0?result.slice(i+3):"";
@@ -836,8 +851,8 @@ function draw(){
       const local=stage(progress,.45,.82);if(local<=0)continue;
       html+=`<circle cx="${X(o.center)}" cy="${Y(o.center)}" r="${o.radius*scale}" fill="none" stroke="#b47722" stroke-width="2" stroke-dasharray="7 5" opacity="${local}"/>`;
     }
-    if(c.values&&c.points.A&&c.points.B&&c.points.C&&progress>.45){
-      const names=["A","B","C"],greek={A:"α",B:"β",C:"γ"};
+    if(c.tri&&progress>.45){
+      const names=c.tri,greek=["α","β","γ"],V=c.internal;
       names.forEach((n,i)=>{const p=c.points[n],q=c.points[names[(i+1)%3]],r=c.points[names[(i+2)%3]];
         let a1=Math.atan2(-(q[1]-p[1]),q[0]-p[0]),a2=Math.atan2(-(r[1]-p[1]),r[0]-p[0]);
         let d=a2-a1;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
@@ -845,13 +860,13 @@ function draw(){
         if(rr>2){const sx=X(p)+rr*Math.cos(a1),sy=Y(p)+rr*Math.sin(a1),ex=X(p)+rr*Math.cos(a2),ey=Y(p)+rr*Math.sin(a2);
           html+=`<path d="M ${sx} ${sy} A ${rr} ${rr} 0 0 ${sweep} ${ex} ${ey}" fill="none" stroke="#c2410c" stroke-width="2.4" marker-end="url(#arrow)"/>`;
           const mid=a1+d/2,lx=X(p)+76*Math.cos(mid),ly=Y(p)+76*Math.sin(mid);
-          html+=`<rect x="${lx-50}" y="${ly-23}" width="100" height="40" rx="8" fill="white" fill-opacity=".88" stroke="#fdba74"/><text x="${lx}" y="${ly-6}" text-anchor="middle" font-weight="800" fill="#c2410c">${greek[n]}</text><text x="${lx}" y="${ly+12}" text-anchor="middle" font-weight="800" fill="#c2410c">${esc(dms(c.values[n]))}</text>`}});
-      const centroid=[(c.points.A[0]+c.points.B[0]+c.points.C[0])/3,(c.points.A[1]+c.points.B[1]+c.points.C[1])/3];
-      [["AB","A","B"],["AC","A","C"],["BC","B","C"]].forEach(([s2,a,b])=>{
+          html+=`<rect x="${lx-50}" y="${ly-23}" width="100" height="40" rx="8" fill="white" fill-opacity=".88" stroke="#fdba74"/><text x="${lx}" y="${ly-6}" text-anchor="middle" font-weight="800" fill="#c2410c">${greek[i]}</text><text x="${lx}" y="${ly+12}" text-anchor="middle" font-weight="800" fill="#c2410c">${esc(dms(V["ABC"[i]]))}</text>`}});
+      const centroid=[0,1].map(k=>names.reduce((a,n)=>a+c.points[n][k],0)/3);
+      [["AB",names[0],names[1]],["AC",names[0],names[2]],["BC",names[1],names[2]]].forEach(([s2,a,b])=>{
         const p=c.points[a],q=c.points[b],mx=(X(p)+X(q))/2,my=(Y(p)+Y(q))/2;
         let nx=-(Y(q)-Y(p)),ny=X(q)-X(p);const len=Math.hypot(nx,ny)||1;nx/=len;ny/=len;
         if((mx+nx*24-X(centroid))**2+(my+ny*24-Y(centroid))**2<(mx-nx*24-X(centroid))**2+(my-ny*24-Y(centroid))**2){nx=-nx;ny=-ny}
-        const lx=mx+nx*26,ly=my+ny*26,label=`${fmt(c.values[s2],2)} m`;
+        const lx=mx+nx*26,ly=my+ny*26,label=`${fmt(V[s2],2)} m`;
         html+=`<rect x="${lx-42}" y="${ly-13}" width="84" height="24" rx="7" fill="${dark?"#0f172a":"#ffffff"}" fill-opacity=".92" stroke="${grid}"/><text x="${lx}" y="${ly+5}" text-anchor="middle" font-weight="700" fill="${ink}">${label}</text>`});
     }
     for(const [name,p] of Object.entries(c.points)){
@@ -860,7 +875,7 @@ function draw(){
         html+=`<circle cx="${X(p)}" cy="${Y(p)}" r="${highlight===name?18:14}" fill="none" stroke="#1666b0" stroke-width="2.4"/><circle cx="${X(p)}" cy="${Y(p)}" r="24" fill="none" stroke="#1666b0" opacity=".4"/>`;
       html+=`<circle cx="${X(p)}" cy="${Y(p)}" r="${highlight===name?7:5}" fill="#1666b0" stroke="#fff" stroke-width="1.5">${$("coords").checked?`<title>${esc(name)} = (${esc(fmt(p[0]))}; ${esc(fmt(p[1]))})\nX(${esc(name)}) = ${esc(fmt(p[0]))} m\nY(${esc(name)}) = ${esc(fmt(p[1]))} m</title>`:""}</circle>`;
       const label=progress>=1?name:`${name} (${fmt(p[0],2)}; ${fmt(p[1],2)})`;
-      html+=`<text x="${X(p)+(name==="B"?12:-18)}" y="${Y(p)+(name==="C"?-14:18)}" font-weight="700" fill="${ink}">${esc(label)}</text>`;
+      html+=`<text x="${X(p)+(Object.keys(c.points).indexOf(name)===1?12:-18)}" y="${Y(p)+(Object.keys(c.points).indexOf(name)===2?-14:18)}" font-weight="700" fill="${ink}">${esc(label)}</text>`;
     }
   });
   svg.innerHTML=`<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L7 3L0 6z" fill="#c2410c"/></marker></defs>`+html;
@@ -882,8 +897,8 @@ async function geminiSolvePlan(trace,data,extra=""){
   const prompt=`Sei il motore di calcolo e costruzione geometrica di TopoSolver, programma italiano di topografia.
 Risolvi l'esercizio seguente. Fai TU i calcoli e TU la costruzione del disegno: devi calcolare le coordinate di TUTTI i punti (anche quelli incogniti) e dichiarare segmenti, diagonali, circonferenze e aree da disegnare.
 Rispondi SOLO con JSON valido, senza markdown, in questo formato:
-{"metodo":"nome del metodo","costruzione":["A=(0,0)","B=(120,0)","AB=segment(A,B)","S=area(A,B,C)"],"passaggi":[{"titolo":"...","perche":"perché questo calcolo è possibile con i dati utili noti","formula":"formula base","sostituzione":"sostituzione numerica","risultato":"risultato con unità"}],"risultati":["BC = 80,4043 m"],"verifica":"controllo finale"}
-Usa SOLO i vertici presenti nella traccia: non inventare mai punti (niente C se i vertici sono AEBF). Comandi di costruzione ammessi (uno per riga): Nome=(x,y); AB=segment(A,B); r=line(A,B); r=ray(A,B); c=circle(O,radius=5); M=midpoint(A,B); P=intersection(AB,CD); S=area(A,B,C,D).
+{"metodo":"nome del metodo","costruzione":["<un comando per riga con i nomi della traccia>"],"passaggi":[{"titolo":"...","perche":"perché questo calcolo è possibile con i dati utili noti","formula":"formula base","sostituzione":"sostituzione numerica","risultato":"risultato con unità"}],"risultati":["<grandezza richiesta> = <valore> <unità>"],"verifica":"controllo finale"}
+Usa SOLO i vertici presenti nella traccia: non inventare mai punti (GIUSTO con AEBF: diagonali AB ed EF; SBAGLIATO: AC, BD o qualsiasi C). Vertici dichiarati: ${declaredVertices(trace).join(", ")||"quelli dei dati"}. Diagonali, intersezione e area solo se richieste. Comandi di costruzione ammessi (uno per riga): Nome=(x,y); AB=segment(A,B); r=line(A,B); r=ray(A,B); c=circle(O,radius=5); M=midpoint(A,B); P=intersection(AB,CD); S=area(A,B,C,D).
 Regole: ricontrolla ogni calcolo numerico due volte (radici, seni, conversioni gon/gradi: 200 gon = 180 gradi; azimut in gon da Nord in senso orario, X=X0+d·sin(az), Y=Y0+d·cos(az)); coordinate in metri con punto decimale; angoli in gon se la traccia usa gon, altrimenti gradi; titoli dei passaggi chiari; ogni passaggio con obiettivo nel titolo, perché, formula base, sostituzione e risultato; risultati finali con 4 decimali e unità; se la somma dei tre angoli misurati non fa 180 gradi (200 gon), fai prima la compensazione ripartendo l'errore di chiusura in parti uguali sui tre angoli e usa gli angoli compensati; se è una triangolazione: compensa gli angoli di ogni triangolo, usa la figura fittizia ipotizzando un lato (es. 1000 m), calcola i lati fittizi con i seni, trova k = lato vero / lato fittizio e moltiplica per ottenere la figura vera; se un dato è insufficiente o incoerente, dillo in "verifica" e lascia costruzione vuota.
 TRACCIA:
 ${trace||"(nessuna traccia, usa i dati)"}
@@ -914,6 +929,8 @@ async function verifyWithGemini(){
   try{
     const plan=await geminiSolvePlan(trace,data);
     const gcase=geminiCaseFromPlan(plan);
+    const decl=declaredVertices(trace),allowed=[...decl,...extraPoints(),..."P"];
+    if(decl.length&&Object.keys(gcase.points).some(n=>!allowed.includes(n[0])))throw new Error("risposta scartata: conteneva vertici non presenti nella traccia");
     const localResults=[...(constructionCase?constructionCase.results:[]),
       ...autoResults.flatMap(r=>r.cases.flatMap(c=>c.results))].join(" ");
     const nums=s=>(String(s).match(/[+-]?\d+[.,]\d+/g)||[]).map(x=>parseFloat(x.replace(",",".")));
@@ -930,19 +947,25 @@ async function verifyWithGemini(){
 $("solve").onclick=()=>{
   try{
     let source=$("data").value;
+    const greek=assignGreek(source),greekRows=source.split(/[\n;]/).filter(l=>/^\s*[α-ω][1-9]?\s*=/.test(l));
+    source=greek.source;
     if(!/\b(segment|line|ray|circle|midpoint|perpendicular|intersection|area|polygon_area)\s*\(/i.test(source)&&!/^\s*[A-Za-z]\w*\s*=\s*\(/m.test(source)){
       const v0=(()=>{try{return parseNumeric(source)}catch(e){return{}}})();
-      const names=["A","B","C","D","E","F"].filter(n=>("X"+n)in v0&&("Y"+n)in v0);
-      const forward=("XA"in v0&&"YA"in v0&&"XB"in v0&&"YB"in v0&&"A"in v0&&"B"in v0);
+      const names=orderBy(coordNames(source).filter(n=>("X"+n)in v0&&("Y"+n)in v0||new RegExp("\\bX_?"+n+"\\s*=").test(source)),declaredVertices($("trace").value));
+      const forward=names.length===2&&names.every(n=>new RegExp("(?:^|[\\n;])\\s*"+n+"[1-9]?\\s*=").test(source));
       if(names.length>=2&&!forward){
-        source=names.map(n=>`${n}=(${v0["X"+n]},${v0["Y"+n]})`).join("\n")+"\n"+
-          names.map((n,i)=>`${n}${names[(i+1)%names.length]}=segment(${n},${names[(i+1)%names.length]})`).join("\n")+
-          (names.length===4&&/diagonal|intersez/i.test($("trace").value)?`\n${names[0]}${names[2]}=segment(${names[0]},${names[2]})\n${names[1]}${names[3]}=segment(${names[1]},${names[3]})\nP=intersection(${names[0]}${names[2]},${names[1]}${names[3]})`:"")+
-          (names.length>=3&&/\b(area|superficie)\b/i.test($("trace").value)?`\nS=area(${names.join(",")})`:"");
-        $("data").value=source;
+        const val=k=>source.match(new RegExp("\\b"+k[0]+"_?"+k[1]+"\\s*=\\s*([+-]?\\d+(?:[.,]\\d+)?)"))[1];
+        source=[...names.map(n=>`${n}=(${val("X"+n)},${val("Y"+n)})`),
+          ...names.map((n,i)=>names.length>2||i===0?`${n}${names[(i+1)%names.length]}=segment(${n},${names[(i+1)%names.length]})`:""),
+          ...diagonalRows(names,$("trace").value),
+          names.length>=3&&/\b(area|superficie)\b/i.test($("trace").value)?`S=area(${names.join(",")})`:""].filter(Boolean).join("\n");
+        $("data").value=[source,...greekRows].join("\n");
       }
     }
     constructionCase=null;autoResults=[];
+    const flagged=source.match(/DA CORREGGERE:[^\n]*/);if(flagged)throw new Error(flagged[0]);
+    const problems=vertexProblems(source,$("trace").value);
+    if(problems.length)throw new Error("DA CORREGGERE: "+problems.join("; "));
     if(/triangolazione|triangolo\s+[A-Z]{3}/i.test(source)||/\b[A-Z]{3}\s*[:\-]\s*[^\n]*=/i.test(source)){
       const c=solveTriangulation(source);
       autoResults=[{method:"Triangolazione",cases:[c],error:""}];
@@ -951,16 +974,19 @@ $("solve").onclick=()=>{
       constructionCase=solveConstruction(source);
       $("filter").innerHTML="<option>Solo Intersezioni geometriche</option>";$("filter").disabled=false;
     }else{
-      autoResults=solveAll(parseNumeric(source));
+      const names=triangleNames(source);
+      autoResults=solveAll(parseNumeric(toInternal(source,names)));
+      if(names.length<3&&autoResults.some(r=>r.cases.some(c=>c.points.C||(c.values&&"C"in c.values)))){autoResults=[];throw new Error("DA CORREGGERE: manca il nome del terzo vertice: scrivilo nella traccia o nelle Incognite.")}
+      renameResults(autoResults,names);
       const ok=autoResults.filter(r=>r.cases.length);
       $("filter").innerHTML=ok.length?`<option>Tutti i metodi applicabili</option>`+ok.map(r=>`<option>Solo ${esc(r.method)}</option>`).join(""):"<option>Nessun metodo applicabile</option>";
       $("filter").disabled=!ok.length;
     }
-    const vv=(()=>{try{return parseNumeric(source)}catch(e){return{}}})();
+    const vv=(()=>{try{return parseNumeric(autoResults.length&&!/TRIANGOLO/i.test(source)?toInternal(source,triangleNames(source)):source)}catch(e){return{}}})();
     if("A"in vv&&"B"in vv&&"C"in vv&&Math.abs(vv.A+vv.B+vv.C-180)>1e-9)
       $("status").innerHTML='<span class="ok">Somma angoli '+(vv.A+vv.B+vv.C).toFixed(4).replace(".",",")+'° = '+((vv.A+vv.B+vv.C)*200/180).toFixed(4).replace(".",",")+' gon ≠ 200 gon: li ho compensati (tabella angoli compensati nello svolgimento e nei risultati) e ho calcolato con gli angoli compensati.</span>';
     else $("status").innerHTML='<span class="ok">Risoluzione automatica completata.</span> Ora scegli cosa mostrare.';
-    render();startAnimation();verifyWithGemini();
+    addGreekInfo(greek);render();startAnimation();verifyWithGemini();
   }catch(e){
     $("summary").innerHTML="<b>ERRORE</b>\n"+esc(e.message);$("solution").innerHTML="";$("table").innerHTML="";
     $("status").innerHTML='<span class="error">'+esc(e.message)+'</span>';draw();
@@ -997,14 +1023,129 @@ $("tabTable").onclick=()=>{$("solutionPane").hidden=true;$("tablePane").hidden=f
 $("newExercise").onclick=()=>{$("trace").value="";$("data").value="";autoResults=[];constructionCase=null;plain="";$("filter").innerHTML="<option>Prima risolvi in automatico</option>";$("filter").disabled=true;$("summary").innerHTML="<b>RIASSUNTO</b>\nNuovo esercizio: carica una foto o scrivi la traccia.";$("solution").innerHTML="";$("table").innerHTML="";progress=1;draw()};
 
 
+
+// --- Vertici: nomi e ordine vengono SEMPRE dalla traccia ---
+const uniq=a=>[...new Set(a)];
+function declaredVertices(trace){
+  const t=String(trace||""),good=w=>new Set(w).size===w.length&&!["GON","RAD","DMS","DATI"].includes(w);
+  let m=t.match(/^\s*VERTICI\s*:\s*([^\n]*)/m);
+  if(m){const v=uniq(m[1].match(/\b[A-Z]+\b/g)?.join("").split("")||[]);if(v.length>1)return v}
+  const names=[];
+  for(const x of t.matchAll(/(?:[Qq]uadril|[Qq]uadrang|[Pp]oligono|[Pp]entagono|[Ee]sagono|[Aa]ppezzamento|[Tt]erreno|[Pp]articella|[Ff]igura|[Tt]riangol|[Tt]rapezio|[Rr]ettangolo|[Pp]arallelogramm|TRIANGOLO|QUADRILATERO|POLIGONO)[^\n.=]{0,30}?\b([A-Z]{3,8})\b/g))if(good(x[1]))names.push(x[1]);
+  for(const x of t.matchAll(/^\s*TRIANGOLO\s+([A-Z]{3})\b/gm))names.push(x[1]);
+  m=t.match(/[Vv]ertici\s+(?:sono\s+|del\s+\w+\s+)?((?:[A-Z]\b(?:\s*[,;\-]\s*|\s+e\s+|\s+)?){2,10}|[A-Z]{3,8}\b)/);
+  if(m)names.unshift(m[1].match(/[A-Z]/g).join(""));
+  if(!names.length)return [];
+  const big=names.find(n=>n.length>3);
+  return uniq([...(big||""),...names.join("")]);
+}
+// Punti dichiarati come incogniti (o nominati come "punto X")
+function extraPoints(){
+  const t=$("trace").value+"\n"+$("unknowns").value,out=[];
+  for(const m of t.matchAll(/(?:[Pp]unto(?:\s+di\s+(?:intersezione|incontro|stazione))?|[Cc]oordinate(?:\s+(?:di|del))?(?:\s+punto)?|[Ii]ntersezione|[Vv]ertice)\s+((?:[A-Z]\b(?:\s*,\s*|\s+e\s+)?)+)/g))out.push(...m[1].match(/[A-Z]/g));
+  for(const m of $("unknowns").value.matchAll(/\b[A-Z]{1,4}\b/g))out.push(...m[0]);
+  return uniq(out);
+}
+const coordNames=text=>uniq([...String(text).matchAll(/(?:^|[\n;])\s*[XY]_?([A-Z])\s*=/g)].map(m=>m[1]));
+function orderBy(list,order){const i=n=>{const k=order.indexOf(n);return k<0?99:k};return [...list].sort((a,b)=>i(a)-i(b))}
+// Riferimenti a vertici non dichiarati: si segnalano, non si inventano né si rinominano
+function vertexProblems(data,trace){
+  const decl=declaredVertices(trace),out=[];
+  if(!decl.length)return out;
+  const ok=new Set([...decl,...extraPoints()]);
+  for(const m of String(data).matchAll(/^\s*([A-Za-z]\w*)\s*=\s*(\(|(?:segment|line|ray|circle|midpoint|intersection|area|polygon_area)\s*\()/gm))if(/^[A-Z]\d?$/.test(m[1]))ok.add(m[1][0]);
+  const bad=w=>[...w].filter(c=>!ok.has(c));
+  for(const row of String(data).split(/[\n;]/)){
+    const r=row.trim().replace(/^(BASE|TRIANGOLO)\s+/,"");if(!r||/^DA CORREGGERE/.test(r))continue;
+    const refs=[];
+    let m=r.match(/^[XY]_?([A-Z])\s*=/);if(m)refs.push(m[1]);
+    else{m=r.match(/^([A-Z]{1,3})[1-9]?\s*[=:](?!\s*(?:area|polygon_area|circle|midpoint|intersection)\b)/);if(m)refs.push(m[1])}
+    for(const x of r.matchAll(/(?:segment|line|ray|midpoint|area|polygon_area|intersection)\s*\(([^)]*)\)/g))refs.push(...(x[1].match(/\b[A-Z]{1,2}\b/g)||[]));
+    for(const x of r.matchAll(/\s([A-Z])[1-9]?\s*=/g))refs.push(x[1]);
+    const b=uniq(refs.flatMap(bad));
+    if(b.length)out.push(`«${row.trim()}» usa ${b.join(", ")}, non dichiarato (vertici: ${decl.join("")})`);
+  }
+  return uniq(out);
+}
+// Il motore triangolo lavora su ABC: traduco i nomi veri in ingresso e di nuovo in uscita
+function triangleNames(source){
+  const decl=declaredVertices($("trace").value),coords=coordNames(source),used=[];
+  for(const m of source.matchAll(/(?:^|[\n;])\s*([A-Z]{1,3})[1-9]?\s*=/g))if(!/^[XY][A-Z]$/.test(m[1]))used.push(...m[1]);
+  const order=decl.length?decl:uniq([...coords,...used]);
+  let names=orderBy(uniq([...coords,...used]),order);
+  if(coords.length===2)names=[...orderBy(coords,order),...names.filter(n=>!coords.includes(n))];
+  if(decl.length===3)names=coords.length===2?[...names.slice(0,2),...decl.filter(n=>!coords.includes(n))]:decl;
+  if(!decl.length&&!coords.length&&names.every(n=>"ABC".includes(n)))return ["A","B","C"];
+  if(names.length<3)names=uniq([...names,...extraPoints()]);
+  if(names.length>3)throw new Error(`DA CORREGGERE: i dati citano ${names.join(", ")}, ma servono tre vertici di un solo triangolo.`);
+  return names;
+}
+function toInternal(source,names){
+  const to=c=>"ABC"[names.indexOf(c)]||c;
+  return source.replace(/(?<![A-Za-z])([XY]_?)?([A-Z]{1,3})(?=[1-9]?\s*=)/g,(all,xy,w)=>{
+    if(![...w].every(c=>names.includes(c)))return all;
+    let x=[...w].map(to);if(x.length===2)x.sort();
+    return (xy||"")+x.join("");
+  });
+}
+function renameResults(res,names){
+  const to=c=>names["ABC".indexOf(c)];
+  const tx=s=>String(s).replace(/(?<![A-Za-zÀ-ÿ])([XY]?)([ABC]{1,3})(?![A-Za-zÀ-ÿ])/g,(all,xy,w)=>[...w].every(to)?xy+[...w].map(to).join(""):all);
+  const done=new Set();
+  for(const r of res){r.error=tx(r.error);for(const c of r.cases){
+    if(done.has(c))continue;done.add(c);
+    c.steps=c.steps.map(tx);c.results=c.results.map(tx);if(c.summary)c.summary=c.summary.map(tx);
+    if(c.values&&["A","B","C"].every(k=>c.points[k]))c.tri=names.slice(0,3);
+    c.internal=c.values;
+    c.points=Object.fromEntries(Object.entries(c.points).map(([k,p])=>[tx(k),p]));
+  }}
+  return res;
+}
 function greekAngles(src){
-  let t=fixSubscripts(src);
-  const map={"α":"A","Α":"A","β":"B","Β":"B","γ":"C","Γ":"C","δ":"D","Δ":"D",
-             "alfa":"A","alpha":"A","beta":"B","gamma":"C","delta":"D"};
-  // Converti anche i pedici: α1=... -> A1=...; non perdere il numero del vertice.
-  t=t.replace(/(?<![A-Za-zÀ-ÿ])(?:α|Α|β|Β|γ|Γ|δ|Δ|alfa|alpha|beta|gamma|delta)(?:\s*(?:[_^]\s*)?([1-9]))?(?=\s*(?:=|:|di\b|misura\b|vale\b|pari\b))/gi,
-    (m,sub)=>{const key=m.trim().match(/^(α|Α|β|Β|γ|Γ|δ|Δ|alfa|alpha|beta|gamma|delta)/i)?.[1]||m.trim();return (map[key.toLowerCase()]||map[key]||key)+(sub||"")});
-  return t;
+  const words={alfa:"α",alpha:"α",beta:"β",gamma:"γ",delta:"δ",epsilon:"ε",theta:"θ",teta:"θ",phi:"φ",fi:"φ",omega:"ω"};
+  const caps={"Α":"α","Β":"β","Γ":"γ","Δ":"δ","Ε":"ε","Θ":"θ","Φ":"φ","Ω":"ω","ϑ":"θ","ϕ":"φ","∂":"δ"};
+  return fixSubscripts(src)
+    .replace(/(?<![A-Za-zÀ-ÿ])(alfa|alpha|beta|gamma|delta|epsilon|theta|teta|phi|fi|omega)(?![A-Za-zÀ-ÿ])(?=\s*[1-9]?\s*(?:=|:|in\b|di\b|misura\b|vale\b|pari\b))/gi,w=>words[w.toLowerCase()])
+    .replace(/[ΑΒΓΔΕΘΦΩϑϕ∂](?=\s*[1-9]?\s*(?:=|:))/g,c=>caps[c]);
+}
+const GR="αβγδεζηθλμνξπρστφχψω";
+// Assegna le lettere greche ai vertici solo per il calcolo: i dati restano scritti in greco
+function assignGreek(source){
+  const trace=$("trace").value,decl=declaredVertices(trace),lines=String(source).split(/[\n;]/);
+  const isG=l=>new RegExp("^\\s*["+GR+"][1-9]?\\s*=").test(l);
+  const explicit={};
+  for(const m of greekAngles(trace).matchAll(new RegExp("(["+GR+"][1-9]?)\\s*(?:=\\s*[\\d.,]+\\s*(?:gon|grad|rad|°)?\\s*)?\\(?\\s*(?:è\\s+l'angolo\\s+)?(?:in|nel vertice|al vertice)\\s+([A-Z])\\b","g")))explicit[m[1]]=m[2];
+  const plain=lines.filter(l=>!isG(l)).join("\n"),coords=coordNames(plain);
+  let tri=[];
+  if(lines.some(isG)&&decl.length<4&&!/(segment|area|intersection)\s*\(|^\s*[A-Z]\s*=\s*\(|TRIANGOLO/m.test(plain)){
+    try{tri=triangleNames(plain.trim()||"")}catch(e){}
+    if(tri.length<3&&decl.length===3)tri=decl;
+    if(tri.length<3&&!decl.length&&!coords.length)tri=["A","B","C"];
+    if(coords.length===2&&tri.length<2)tri=coords;
+  }
+  const used={},left=[];
+  const out=lines.map(l=>{
+    const row=l.match(/^\s*TRIANGOLO\s+([A-Z]{3})/);
+    if(row)return l.replace(new RegExp("(?<=[\\s:,])([αβγ])(?=[1-9]?\\s*=)","g"),g=>row[1]["αβγ".indexOf(g)]);
+    if(!isG(l))return l;
+    const k=l.trim().match(new RegExp("^["+GR+"][1-9]?"))[0];
+    const v=explicit[k]||(k.length===1&&"αβγ".includes(k)?tri["αβγ".indexOf(k)]:undefined);
+    if(!v||(decl.length&&!decl.includes(v)&&!extraPoints().includes(v))){left.push(l.trim());return ""}
+    used[k]=v;return l.replace(k,v);
+  }).filter(Boolean);
+  return {source:out.join("\n"),used,left};
+}
+function addGreekInfo(g){
+  const pairs=Object.entries(g.used);
+  if(!pairs.length&&!g.left.length)return;
+  const note=[pairs.length?"Lettere greche: "+pairs.map(([k,v])=>`${k} = angolo in ${v}`).join("; "):"",
+    g.left.length?"Angoli dati ma non assegnati a un vertice (non usati nei calcoli): "+g.left.join("; "):""].filter(Boolean);
+  const cases=constructionCase?[constructionCase]:[...new Set(autoResults.flatMap(r=>r.cases))];
+  for(const c of cases){
+    const extra=[...pairs.flatMap(([k,v])=>{const r=c.results.find(x=>x.startsWith(v+" = "));return r?[k+r.slice(v.length)]:[]}),...g.left];
+    c.steps=[...note,...c.steps];c.results=[...c.results,...extra];
+    if(c.summary)c.summary=[...c.summary,...note];
+  }
 }
 function angleUnitCode(u,fallback="deg"){
   const x=String(u||"").toLowerCase();
@@ -1023,14 +1164,14 @@ function angleEntries(source,fallbackUnit){
   const inferred=angleUnitCode(detectAngleUnit(t),fallbackUnit||currentAngleUnit());
   const out=[],seen=new Set();
   const number="([+-]?\\d+(?:[.,]\\d+)?)";
-  const label="([A-Z]{3}|[A-Z](?:[1-9])?)";
-  const rx=new RegExp("(?<![A-Za-z0-9])(?:∠\\s*)?(?:angolo\\s+)?"+label+
+  const label="([A-Z]{3}|[A-Z"+GR+"](?:[1-9])?)";
+  const rx=new RegExp("(?<![A-Za-z0-9"+GR+"])(?:∠\\s*)?(?:angolo\\s+)?"+label+
     "\\s*(?:=|:)\\s*"+number+
     "\\s*(?:(°|º)\\s*(\\d+(?:[.,]\\d+)?)?\\s*['′]?\\s*(\\d+(?:[.,]\\d+)?)?\\s*[\\\"″]?|\\s*(gon|grad(?:i)?|centesimal\\w*|rad(?:ianti)?|gradi?|m|km|cm|mm))?","gi");
   let m;
   const add=(rawLabel,rawDeg,degreeMark,rawMin,rawSec,rawUnit)=>{
-    const key=String(rawLabel||"").toUpperCase();
-    if(!/^(?:[A-Z]{3}|[A-Z][1-9]?)$/.test(key)||["AB","AC","BC"].includes(key)||/^(X|Y)$/.test(key)||/^(m|km|cm|mm)$/i.test(rawUnit||"")||/\d\s*(m|km|cm|mm)\s*$/i.test(m?.[0]||""))return;
+    const raw0=String(rawLabel||""),key=GR.includes(raw0[0])?raw0:raw0.toUpperCase();
+    if(!new RegExp("^(?:[A-Z]{3}|[A-Z"+GR+"][1-9]?)$").test(key)||["AB","AC","BC"].includes(key)||/^(X|Y)$/.test(key)||/^(m|km|cm|mm)$/i.test(rawUnit||"")||/\d\s*(m|km|cm|mm)\s*$/i.test(m?.[0]||""))return;
     const d=parseFloat(String(rawDeg).replace(",","."));
     if(!Number.isFinite(d))return;
     const hasDms=!!degreeMark&&(rawMin!==undefined&&rawMin!==""||rawSec!==undefined&&rawSec!=="");
@@ -1059,9 +1200,9 @@ function angleEntries(source,fallbackUnit){
 function formatAngleEntry(a){return `${a.label}=${a.display}`}
 function angleCandidateCount(source){
   const t=greekAngles(String(source||"")),found=new Set();
-  const rx=/(?<![A-Za-z0-9])([A-Z]{3}|[A-Z][1-9]?)\s*(?:=|:)\s*([+-]?\d+(?:[.,]\d+)?)/g;
+  const rx=/(?<![A-Za-z0-9α-ω])([A-Z]{3}|[A-Zα-ω][1-9]?)\s*(?:=|:)\s*([+-]?\d+(?:[.,]\d+)?)/g;
   for(const m of t.matchAll(rx)){
-    const label=m[1].toUpperCase();
+    const label=/[α-ω]/.test(m[1])?m[1]:m[1].toUpperCase();
     if(["AB","AC","BC"].includes(label)||(/^[A-Z]{2}$/.test(label)))continue;
     found.add(label+"|"+m[2]);
   }
@@ -1074,11 +1215,11 @@ function validateExtractedData(rows){
   const numeric="[+-]?\\d+(?:[.,]\\d+)?";
   const dmsSuffix=`(?:\\s*°\\s*(?:\\d+(?:[.,]\\d+)?\\s*['′]?(?:\\s*\\d+(?:[.,]\\d+)?\\s*["″]?)?)?)?`;
   const unit="(?:\\s*(?:m|km|cm|mm|gon|grad(?:i)?|centesimali|rad|radianti|°|º|m²))?";
-  const numericRow=new RegExp("^(?:(?:X|Y)[A-Z]|[A-Z]{1,3}|[A-Z][1-9])\\s*=\\s*"+numeric+dmsSuffix+unit+"$","i");
+  const numericRow=new RegExp("^(?:(?:X|Y)[A-Z]|[A-Z]{1,3}|[A-Z][1-9]|[α-ω][1-9]?)\\s*=\\s*"+numeric+dmsSuffix+unit+"$","i");
   const pointRow=new RegExp("^[A-Z][A-Z0-9_]*\\s*=\\s*\\(\\s*"+numeric+"\\s*[,;]\\s*"+numeric+"\\s*\\)$","i");
   const baseRow=new RegExp("^BASE\\s+[A-Z]{2}\\s*=\\s*"+numeric+"\\s*m?$","i");
   const angleValue=numeric+"(?:\\s*(?:°\\s*(?:\\d+(?:[.,]\\d+)?\\s*['′]?(?:\\s*\\d+(?:[.,]\\d+)?\\s*[\"″]?)?)?|º|gon|grad(?:i)?|centesimali|rad|radianti))?";
-  const triangleRow=new RegExp("^TRIANGOLO\\s+[A-Z]{3}\\s*:\\s*[A-Z][1-9]?\\s*=\\s*"+angleValue+"(?:\\s*[,;]?\\s+[A-Z][1-9]?\\s*=\\s*"+angleValue+")*$","i");
+  const triangleRow=new RegExp("^TRIANGOLO\\s+[A-Z]{3}\\s*:\\s*[A-Zα-ω][1-9]?\\s*=\\s*"+angleValue+"(?:\\s*[,;]?\\s+[A-Zα-ω][1-9]?\\s*=\\s*"+angleValue+")*$","i");
   const commands=/^[A-Za-z][A-Za-z0-9_]*\s*=\s*(?:segment|line|ray|circle|midpoint|intersection|area|polygon_area)\s*\([^\n]*\)$/i;
   for(const raw of rows){
     const row=String(raw||"").trim();if(!row)continue;
@@ -1134,7 +1275,7 @@ function extractUnknowns(){
 function extractData(){
   const raw=String($("trace").value||"");
   extractUnknowns();
-  const t=normalizeOcr(raw);$("trace").value=greekAngles(raw);
+  const t=normalizeOcr(raw);
   let rows=[],notes=[];const pts={},num="([+-]?\\d+(?:[.,]\\d+)?)";let m;
   // Coordinate esplicite XA/YA, X_A/Y_A, tabelle e punti in coppia.
   const xy=new RegExp("\\b([XY])\\s*\\(?\\s*([A-Z])\\s*\\)?\\s*=\\s*"+num,"g"),coords={};
@@ -1149,8 +1290,8 @@ function extractData(){
     if(mm&&!pts[mm[1]])pts[mm[1]]=[mm[2],mm[3]];
   }
   for(const mm of t.matchAll(/(?<![A-Za-z])([A-Z])\s+([+-]\d+(?:[.,]\d+)?)\s+([+-]\d+(?:[.,]\d+)?)/g))if(!pts[mm[1]])pts[mm[1]]=[mm[2],mm[3]];
-  const names=Object.keys(pts);
-  const tri=readTriangles(t),fallback=tri.tris.length?tri.unit:currentAngleUnit(),angles=angleEntries(t,fallback);
+  const decl=declaredVertices(raw),names=orderBy(Object.keys(pts),decl);
+  const tg=t.replace(/^(\s*TRIANGOLO\s+[A-Z]{3}.*)$/gm,l=>assignGreek(l).source),tri=readTriangles(tg),fallback=tri.tris.length?tri.unit:currentAngleUnit(),angles=angleEntries(tg,fallback);
   const angleRows=angles.map(formatAngleEntry);
   const usedAngleLabels=new Set();
   if(tri.tris.length>=1&&(tri.tris.length>=2||/triangolazione|triangolo\s+[A-Z]{3}/i.test(t))){
@@ -1161,7 +1302,7 @@ function extractData(){
       const entries=x.verts.filter(v=>v in x.angs).map(v=>{
         const label=v+(x.sub[v]||"");usedAngleLabels.add(label);
         // Mantieni il valore e l'unità letti dalla sorgente (anche DMS o unità miste).
-        const original=angles.find(a=>a.label===label);
+        const original=angles.find(a=>a.label===label&&Math.abs(a.degrees-x.angs[v])<1e-9);
         if(original)return formatAngleEntry(original);
         const value=String(toUnit(x.angs[v])).replace(".",",");
         return `${label}=${value}${tri.unit==="deg"?"°":" "+tri.unit}`;
@@ -1173,7 +1314,7 @@ function extractData(){
     for(const a of angles)if(!usedAngleLabels.has(a.label))rows.push(formatAngleEntry(a));
     for(const e of tri.errors)notes.push("triangolazione: "+e);
     if(!tri.base&&names.length<2)notes.push("lato noto non trovato: aggiungi BASE AB=... m");
-  }else if(names.length===2&&angles.some(a=>a.vertex==="A")&&angles.some(a=>a.vertex==="B")){
+  }else if(names.length===2&&(names.every(n=>angles.some(a=>a.vertex===n))||["α","β"].every(g=>angles.some(a=>a.vertex===g)))){
     // Caso intersezione in avanti: conserva le quattro coordinate e tutti gli angoli.
     const [n1,n2]=names;
     rows.push(`X${n1}=${pts[n1][0]}`,`Y${n1}=${pts[n1][1]}`,`X${n2}=${pts[n2][0]}`,`Y${n2}=${pts[n2][1]}`,...angleRows);
@@ -1183,8 +1324,7 @@ function extractData(){
       const a=names[i],b=names[(i+1)%names.length];
       if(names.length>2||i===0)rows.push(`${a}${b}=segment(${a},${b})`);
     }
-    const d1=names[0]+names[2],d2=names[1]+names[3];
-    if(names.length===4&&/diagonal|intersez/i.test(t))rows.push(`${d1}=segment(${names[0]},${names[2]})`,`${d2}=segment(${names[1]},${names[3]})`,`P=intersection(${d1},${d2})`);
+    rows.push(...diagonalRows(names,raw));
     if(names.length>=3&&/\b(area|superficie)\b/i.test(t))rows.push(`S=area(${names.join(",")})`);
     rows.push(...angleRows);
   }else{
@@ -1193,13 +1333,15 @@ function extractData(){
     const seenSides=new Set();
     while((m=sideRx.exec(t))){const key=m[1].toUpperCase();if(!seenSides.has(key)){rows.push(`${key}=${m[2]}${m[3]?" "+m[3]:""}`);seenSides.add(key)}}
     const azm=t.match(/azimut\s*(?:\([A-Z]{2}\))?\s*(?:=|:|di)?\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|gradi|grad|rad|°)?/i);if(azm)rows.push("Az="+azm[1]+" "+(azm[2]||"gon"));
-    for(const mm2 of t.matchAll(/(?<![A-Za-z])([abc])\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m\b/g)){const k={a:"BC",b:"AC",c:"AB"}[mm2[1]];if(!rows.some(r=>r.startsWith(k+"=")))rows.push(k+"="+mm2[2]+" m")}
+    for(const mm2 of t.matchAll(/(?<![A-Za-z])([abc])\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m\b/g)){const v=decl.length===3?decl:["A","B","C"],k={a:v[1]+v[2],b:v[0]+v[2],c:v[0]+v[1]}[mm2[1]];if(!rows.some(r=>r.startsWith(k+"=")))rows.push(k+"="+mm2[2]+" m")}
     rows.push(...angleRows);
     // Coordinate isolate: conservarle anche se manca una coppia completa.
     for(const [n,c] of Object.entries(coords)){if(c.X!==undefined)rows.push(`X${n}=${c.X}`);if(c.Y!==undefined)rows.push(`Y${n}=${c.Y}`)}
   }
   const validated=validateExtractedData(rows);
-  $("data").value=validated.accepted.join("\n");
+  const problems=vertexProblems(validated.accepted.join("\n"),raw);
+  $("data").value=[...validated.accepted,...problems.map(p=>"DA CORREGGERE: "+p.replace(/;/g,","))].join("\n");
+  notes.push(...problems.map(p=>"DA CORREGGERE: "+p));
   const expected=angleCandidateCount(t),got=angles.length;
   if(expected>got)notes.push(`possibili angoli numerici non estratti: ${expected-got}`);
   if(validated.rejected.length)notes.push(`${validated.rejected.length} righe non valide escluse: ${validated.rejected.slice(0,3).join(" | ")}`);
@@ -1217,6 +1359,9 @@ function extractData(){
 }
 
 $("extract").onclick=extractData;
+let lastBox=null;
+for(const id of ["trace","data","unknowns"])$(id).addEventListener("focus",()=>lastBox=$(id));
+for(const b of document.querySelectorAll?document.querySelectorAll("#greekKeys button"):[])b.onclick=()=>{const x=lastBox||$("data");x.setRangeText(b.textContent,x.selectionStart,x.selectionEnd,"end");x.focus()};
 $("photoBtn").onclick=()=>$("photo").click();
 
 
@@ -1272,7 +1417,7 @@ function ocrScore(text,confidence){
 }
 
 const GEMINI_PROXY="https://toposolver.vogliosoldi10078.workers.dev";
-const GEMINI_PROMPT="PEDICI: il numero piccolo accanto alla lettera fa parte del NOME dell'angolo. GIUSTO: B2=35,35 gon. SBAGLIATO: B=2. SBAGLIATO: B=2=35,35. NOMI: GIUSTO: TRIANGOLO BAP: B1=... gon; A1=... gon; P1=... gon e TRIANGOLO APN: A2=... gon; P2=... gon; N2=... gon. Usa i vertici dichiarati dal libro (mai BAC se è scritto BAP). COORDINATE: trascrivi sempre tutte le coordinate con il segno, anche se ci sono tabelle di angoli. REGOLA TABELLE: trascrivi ogni tabella di angoli RIGA PER RIGA, una riga per triangolo, con il nome del triangolo ESATTAMENTE come sul libro (es. BAP, non BAC) e la lettera di ogni angolo uguale al suo vertice, nel formato TRIANGOLO MAC: M1=77,8008 gon; A1=71,4496 gon; C1=50,7446 gon (anche se sulla foto il triangolo è una colonna). Conserva i pedici numerici attaccati alla lettera (C3, B2: mai B=1=...), anche per gli angoli normali senza pedice scrivi A=... B=... C=... e scrivi l'unità (gon, grad, rad o gradi) dopo OGNI angolo. Scrivi il lato noto come AB=3517,00 m. Non usare LaTeX. Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: che contenga TUTTI i valori numerici assegnati: tutte le coordinate, tutti i lati e OGNI angolo letto nella traccia o nelle tabelle. Ogni angolo deve avere la propria unità scritta subito dopo il valore, anche quando il testo dice l'unità una sola volta (es. «angoli in gon: A=42,10 B=61,20» diventa «DATI: A=42,10 gon; B=61,20 gon»). Conserva i pedici: A1, B2, C3. Riconosci anche α/β/γ, alfa/beta/gamma, Â/B̂/Ĉ e nomi come angolo CAB; per «angolo in A di 42°» scrivi A=42°. Per i gradi sessagesimali conserva gradi, primi e secondi (es. A=42°30'15\"). Scrivi nella riga INCOGNITE: SOLO gli elementi da calcolare, senza valori numerici e senza copiare i dati. ESEMPIO GIUSTO: «DATI: XA=0; YA=0; XB=100; YB=0; α=76,1978 gon; β=57,4036 gon; AB=100 m» e «INCOGNITE: coordinate di C; area». ESEMPIO SBAGLIATO: «DATI: Area s; superficie; calcola; α=76,1978» oppure «INCOGNITE: A=42 gon; AB=100 m». Parole come Area S, superficie, calcola, determina NON sono dati: inseriscile tra le incognite come «area» solo se la richiesta chiede di calcolarla. Se è una triangolazione con tabella, trascrivi ogni riga come «TRIANGOLO BAP: B1=... gon; A1=... gon; P1=... gon» e «TRIANGOLO APN: A2=... gon; P2=... gon; N2=... gon», mantenendo ESATTAMENTE nomi e vertici originali; il lato noto come «BASE AB=... m». Non omettere angoli anche se sono presenti coordinate, tabelle, o manca la parola triangolazione. Non inventare numeri o unità.";
+const GEMINI_PROMPT="PEDICI: il numero piccolo accanto alla lettera fa parte del NOME dell'angolo. GIUSTO: B2=35,35 gon. SBAGLIATO: B=2. SBAGLIATO: B=2=35,35. VERTICI (REGOLA PRINCIPALE): prima riga della risposta «VERTICI: ...» con SOLO le lettere dei vertici scritte nella traccia o sulla figura, nell’ordine con cui la traccia nomina la figura (altrimenti seguendo il contorno). Conta tutte le lettere, anche E ed F. Non rinominare e non aggiungere vertici. GIUSTO: figura AEBF → «VERTICI: A, E, B, F». SBAGLIATO: A, B, C, D oppure A, B, C. Con AEBF la lettera C non deve comparire in nessun punto della risposta. Le lettere degli esempi seguenti mostrano solo il formato: non copiarle. LETTERE GRECHE: scrivile SEMPRE con il simbolo (α β γ δ ε θ φ ω), anche con pedice (γ1); mai sostituirle con A, B, C, D, a, B, y o d, e non scriverle a parole. Punti, lati, diagonali e area vanno riportati solo se presenti nell’esercizio. COORDINATE: trascrivi sempre tutte le coordinate con il segno, anche se ci sono tabelle di angoli. REGOLA TABELLE: trascrivi ogni tabella di angoli RIGA PER RIGA, una riga per triangolo, con il nome del triangolo ESATTAMENTE come sul libro (es. BAP, non BAC) e la lettera di ogni angolo uguale al suo vertice, nel formato TRIANGOLO MAC: M1=77,8008 gon; A1=71,4496 gon; C1=50,7446 gon (anche se sulla foto il triangolo è una colonna). Conserva i pedici numerici attaccati alla lettera (C3, B2: mai B=1=...), anche per gli angoli normali senza pedice scrivi A=... B=... C=... e scrivi l'unità (gon, grad, rad o gradi) dopo OGNI angolo. Scrivi il lato noto come AB=3517,00 m. Non usare LaTeX. Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: che contenga TUTTI i valori numerici assegnati: tutte le coordinate, tutti i lati e OGNI angolo letto nella traccia o nelle tabelle. Ogni angolo deve avere la propria unità scritta subito dopo il valore, anche quando il testo dice l'unità una sola volta (es. «angoli in gon: A=42,10 B=61,20» diventa «DATI: A=42,10 gon; B=61,20 gon»). Conserva i pedici: A1, B2, C3. Riconosci anche α/β/γ, alfa/beta/gamma, Â/B̂/Ĉ e nomi come angolo CAB; per «angolo in A di 42°» scrivi A=42°. Per i gradi sessagesimali conserva gradi, primi e secondi (es. A=42°30'15\"). Scrivi nella riga INCOGNITE: SOLO gli elementi da calcolare, senza valori numerici e senza copiare i dati. ESEMPIO GIUSTO: «DATI: XA=0; YA=0; XB=100; YB=0; α=76,1978 gon; β=57,4036 gon; AB=100 m» e «INCOGNITE: coordinate di C; area». ESEMPIO SBAGLIATO: «DATI: Area s; superficie; calcola; α=76,1978» oppure «INCOGNITE: A=42 gon; AB=100 m». Parole come Area S, superficie, calcola, determina NON sono dati: inseriscile tra le incognite come «area» solo se la richiesta chiede di calcolarla. Se è una triangolazione con tabella, trascrivi ogni riga come «TRIANGOLO BAP: B1=... gon; A1=... gon; P1=... gon» e «TRIANGOLO APN: A2=... gon; P2=... gon; N2=... gon», mantenendo ESATTAMENTE nomi e vertici originali; il lato noto come «BASE AB=... m». Non omettere angoli anche se sono presenti coordinate, tabelle, o manca la parola triangolazione. Non inventare numeri o unità.";
 
 
 let heicLib=null;
@@ -1374,7 +1519,7 @@ $("photo").onchange=async e=>{
       const label=files.length>1?`la foto ${i+1} di ${files.length}`:"la foto";
       parts.push(await readOnePhoto(files[i],label));
     }
-    $("trace").value=normalizeOcr(parts.join("\n")).trim();
+    $("trace").value=parts.join("\n").trim();
     const report=extractData();
     const photoLabel=files.length>1?files.length+" foto lette e unite in un'unica traccia":"Foto letta";
     if(report&&report.notes.length){
@@ -1455,16 +1600,19 @@ function typesetSteps(steps){
 
 function correctValues(){
   if(constructionCase){
-    const pts=constructionCase.points,vals={};
-    for(const [a,b] of [["A","B"],["A","C"],["B","C"]])
-      if(pts[a]&&pts[b])vals[a+b]=dist(pts[a],pts[b]);
-    const area=constructionCase.results.find(r=>/^S\d* = /.test(r));
-    if(area)vals.S=parseFloat(area.split("=")[1].replace(",","."));
-    return vals;
+    const poly=(constructionCase.polygons||[]).find(p=>p.vertices.length===3&&p.labels);
+    const n=poly?poly.labels:Object.keys(constructionCase.points);
+    if(n.length!==3)return null;
+    const p=n.map(x=>constructionCase.points[x]),AB=dist(p[0],p[1]),AC=dist(p[0],p[2]),BC=dist(p[1],p[2]),h=(AB+AC+BC)/2;
+    return {names:n,AB,AC,BC,S:Math.sqrt(Math.max(0,h*(h-AB)*(h-AC)*(h-BC)))};
   }
-  const r=selectedResults().find(x=>x.cases.length&&x.cases[0].values);
-  if(!r)return null;const v=r.cases[0].values;
-  return {AB:v.AB,AC:v.AC,BC:v.BC,S:v.AB*v.AC*sin(v.A)/2};
+  const c=selectedResults().flatMap(x=>x.cases).find(x=>x.tri);
+  if(!c)return null;const v=c.internal;
+  return {names:c.tri,AB:v.AB,AC:v.AC,BC:v.BC,S:v.AB*v.AC*sin(v.A)/2};
+}
+function labelSelfCheck(){
+  const c=correctValues(),n=c?c.names:null;
+  [["myAB",0,1],["myAC",0,2],["myBC",1,2]].forEach(([id,i,j])=>{$(id).parentNode.firstChild.textContent=n?`Il tuo ${n[i]}${n[j]} (m)`:"Il tuo lato (m)"});
 }
 $("calcError").onclick=()=>{
   const out=$("errorResult"),correct=correctValues();
@@ -1472,18 +1620,18 @@ $("calcError").onclick=()=>{
   const num=id=>{const v=$(id).value.trim().replace(",",".");return v===""?null:parseFloat(v)};
   const mine={AB:num("myAB"),AC:num("myAC"),BC:num("myBC"),S:num("myS")};
   if([mine.AB,mine.AC,mine.BC].some(v=>v==null||!(v>0))){
-    out.innerHTML='<span class="error">Inserisci tutti e tre i lati che hai calcolato tu: AB, AC e BC.</span>';return}
-  const lines=[];
+    out.innerHTML='<span class="error">Inserisci tutti e tre i lati che hai calcolato tu.</span>';return}
+  const lines=[],real=k=>[...k].map(c=>correct.names["ABC".indexOf(c)]).join("");
   for(const k of ["AB","AC","BC"]){
     const err=mine[k]-correct[k];
-    lines.push(`${k}: tu ${fmt(mine[k])} m · corretto ${fmt(correct[k])} m · errore ${err>=0?"+":"−"}${fmt(Math.abs(err))} m (${fmt(Math.abs(err)/correct[k]*100,3)}%)`);
+    lines.push(`${real(k)}: tu ${fmt(mine[k])} m · corretto ${fmt(correct[k])} m · errore ${err>=0?"+":"−"}${fmt(Math.abs(err))} m (${fmt(Math.abs(err)/correct[k]*100,3)}%)`);
   }
   let myArea=mine.S;
   if(myArea==null){
     const [a,b,c]=[mine.BC,mine.AC,mine.AB],sp=(a+b+c)/2,rad=sp*(sp-a)*(sp-b)*(sp-c);
     if(rad<=0){out.innerHTML='<span class="error">I tuoi tre lati non formano un triangolo: controlla i valori inseriti.</span>\n'+esc(lines.join("\n"));return}
     myArea=Math.sqrt(rad);
-    lines.push(`Superficie dai tuoi lati (formula di Erone): S = √[p(p−BC)(p−AC)(p−AB)] = ${fmt(myArea)} m²`);
+    lines.push(`Superficie dai tuoi lati (formula di Erone): S = √[p(p−${real("BC")})(p−${real("AC")})(p−${real("AB")})] = ${fmt(myArea)} m²`);
   }
   const errS=myArea-correct.S,perc=Math.abs(errS)/correct.S*100;
   lines.push(`Superficie corretta: ${fmt(correct.S)} m²`);
