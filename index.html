@@ -380,7 +380,7 @@ function readTriangles(source){
     if(!names.includes(m[1])&&!(["GON","RAD"].includes(m[1])))names.push(m[1]);
   // Alcune tabelle riportano soltanto le intestazioni «BAP / APN» su una riga.
   // Le riconosco come nomi solo se la riga contiene esclusivamente intestazioni.
-  if(!names.length)for(const line of t.split("\n")){
+  if(!names.length)for(const line of t.split(/[\n\/]/)){
     const h=line.trim();
     if(!/^[\s|/;,]*[A-Z]{3}(?:[\s|/;,]+[A-Z]{3})*[\s|/;,]*$/.test(h))continue;
     for(const n of h.match(/\b[A-Z]{3}\b/g)||[])if(!names.includes(n)&&!(["GON","RAD"].includes(n)))names.push(n);
@@ -1008,9 +1008,9 @@ function greekAngles(src){
 }
 function angleUnitCode(u,fallback="deg"){
   const x=String(u||"").toLowerCase();
-  if(/gon|grad|centesimal/.test(x))return "gon";
-  if(/rad/.test(x))return "rad";
   if(/°|º|gradi|deg|sessagesim/.test(x))return "deg";
+  if(/gon|^grad$|centesimal/.test(x))return "gon";
+  if(/rad/.test(x))return "rad";
   const f=String(fallback||"deg").toLowerCase();
   return /gon/.test(f)?"gon":/rad/.test(f)?"rad":"deg";
 }
@@ -1026,11 +1026,11 @@ function angleEntries(source,fallbackUnit){
   const label="([A-Z]{3}|[A-Z](?:[1-9])?)";
   const rx=new RegExp("(?<![A-Za-z0-9])(?:∠\\s*)?(?:angolo\\s+)?"+label+
     "\\s*(?:=|:)\\s*"+number+
-    "\\s*(?:(°|º)\\s*(\\d+(?:[.,]\\d+)?)?\\s*['′]?\\s*(\\d+(?:[.,]\\d+)?)?\\s*[\\\"″]?|\\s*(gon|grad(?:i)?|centesimal\\w*|rad(?:ianti)?|gradi?))?","gi");
+    "\\s*(?:(°|º)\\s*(\\d+(?:[.,]\\d+)?)?\\s*['′]?\\s*(\\d+(?:[.,]\\d+)?)?\\s*[\\\"″]?|\\s*(gon|grad(?:i)?|centesimal\\w*|rad(?:ianti)?|gradi?|m|km|cm|mm))?","gi");
   let m;
   const add=(rawLabel,rawDeg,degreeMark,rawMin,rawSec,rawUnit)=>{
     const key=String(rawLabel||"").toUpperCase();
-    if(!/^(?:[A-Z]{3}|[A-Z][1-9]?)$/.test(key)||["AB","AC","BC"].includes(key))return;
+    if(!/^(?:[A-Z]{3}|[A-Z][1-9]?)$/.test(key)||["AB","AC","BC"].includes(key)||/^(X|Y)$/.test(key)||/^(m|km|cm|mm)$/i.test(rawUnit||"")||/\d\s*(m|km|cm|mm)\s*$/i.test(m?.[0]||""))return;
     const d=parseFloat(String(rawDeg).replace(",","."));
     if(!Number.isFinite(d))return;
     const hasDms=!!degreeMark&&(rawMin!==undefined&&rawMin!==""||rawSec!==undefined&&rawSec!=="");
@@ -1052,7 +1052,7 @@ function angleEntries(source,fallbackUnit){
   while((m=rx.exec(t)))add(m[1],m[2],m[3],m[4],m[5],m[6]);
   // Forma discorsiva: «angolo in A di 42°» / «angolo CAB di 42°».
   const natural=new RegExp("\\bangolo\\s+(?:in\\s+)?"+label+"\\s+(?:di|pari\\s+a|misura|vale)\\s*"+number+
-    "\\s*(?:(°|º)\\s*(\\d+(?:[.,]\\d+)?)?\\s*['′]?\\s*(\\d+(?:[.,]\\d+)?)?\\s*[\\\"″]?|\\s*(gon|grad(?:i)?|centesimal\\w*|rad(?:ianti)?|gradi?))?","gi");
+    "\\s*(?:(°|º)\\s*(\\d+(?:[.,]\\d+)?)?\\s*['′]?\\s*(\\d+(?:[.,]\\d+)?)?\\s*[\\\"″]?|\\s*(gon|grad(?:i)?|centesimal\\w*|rad(?:ianti)?|gradi?|m|km|cm|mm))?","gi");
   while((m=natural.exec(t)))add(m[1],m[2],m[3],m[4],m[5],m[6]);
   return out;
 }
@@ -1144,10 +1144,11 @@ function extractData(){
   while((m=c1.exec(t)))pts[m[1]]=[m[2],m[3]];
   const c2=new RegExp("\\b([A-Z])\\s*(?:=|:)?\\s*\\(\\s*"+num+"\\s*[,; ]\\s*"+num+"\\s*\\)","g");
   while((m=c2.exec(t)))if(!pts[m[1]])pts[m[1]]=[m[2],m[3]];
-  for(const line of t.split("\n")){
-    const mm=line.match(new RegExp("^\\s*([A-Z])\\b[^0-9+-]*"+num+"\\s*(?:m)?\\s+[,;]?\\s*"+num));
+  for(const line of t.split(/[\n\/]/)){
+    const mm=line.match(new RegExp("(?:^|:\\s*)([A-Z])\\s+"+num+"\\s*(?:m)?\\s+[,;]?\\s*"+num));
     if(mm&&!pts[mm[1]])pts[mm[1]]=[mm[2],mm[3]];
   }
+  for(const mm of t.matchAll(/(?<![A-Za-z])([A-Z])\s+([+-]\d+(?:[.,]\d+)?)\s+([+-]\d+(?:[.,]\d+)?)/g))if(!pts[mm[1]])pts[mm[1]]=[mm[2],mm[3]];
   const names=Object.keys(pts).sort();
   const tri=readTriangles(t),fallback=tri.tris.length?tri.unit:currentAngleUnit(),angles=angleEntries(t,fallback);
   const angleRows=angles.map(formatAngleEntry);
@@ -1187,9 +1188,11 @@ function extractData(){
     rows.push(...angleRows);
   }else{
     // Lati e angoli anche quando non compaiono coordinate o il nome triangolazione.
-    const sideRx=/\b(AB|AC|BC)\s*(?:=|:|di\b|misura\b|vale\b|lungo\b)\s*([+-]?\d+(?:[.,]\d+)?)\s*(m|cm|mm|km)?/gi;
+    const sideRx=/(?:\b(?:distanza|lato)\s+)?\b([A-Z]{2})\s*(?:=|:|di\b|misura\b|vale\b|lungo\b)\s*([+-]?\d+(?:[.,]\d+)?)\s*(m|cm|mm|km)?\b(?!\s*(?:gon|grad|rad|°))/gi;
     const seenSides=new Set();
     while((m=sideRx.exec(t))){const key=m[1].toUpperCase();if(!seenSides.has(key)){rows.push(`${key}=${m[2]}${m[3]?" "+m[3]:""}`);seenSides.add(key)}}
+    const azm=t.match(/azimut\s*(?:\([A-Z]{2}\))?\s*(?:=|:|di)?\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|gradi|grad|rad|°)?/i);if(azm)rows.push("Az="+azm[1]+" "+(azm[2]||"gon"));
+    for(const mm2 of t.matchAll(/(?<![A-Za-z])([abc])\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m\b/g)){const k={a:"BC",b:"AC",c:"AB"}[mm2[1]];if(!rows.some(r=>r.startsWith(k+"=")))rows.push(k+"="+mm2[2]+" m")}
     rows.push(...angleRows);
     // Coordinate isolate: conservarle anche se manca una coppia completa.
     for(const [n,c] of Object.entries(coords)){if(c.X!==undefined)rows.push(`X${n}=${c.X}`);if(c.Y!==undefined)rows.push(`Y${n}=${c.Y}`)}
