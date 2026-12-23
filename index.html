@@ -262,7 +262,7 @@ function solveAll(v){
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const pt=p=>`(${fmt(p[0])}; ${fmt(p[1])})`;
 function pointArg(s,points){s=s.trim();if(points[s])return points[s];
-  const m=s.match(/^\(?\s*(-?\d+(?:[.,]\d+)?)\s*[,;]\s*(-?\d+(?:[.,]\d+)?)\s*\)?$/);
+  const m=s.match(/^\(?\s*([+-]?\d+(?:[.,]\d+)?)\s*[,;]\s*([+-]?\d+(?:[.,]\d+)?)\s*\)?$/);
   if(m)return[parseFloat(m[1].replace(",",".")),parseFloat(m[2].replace(",","."))];
   throw new Error(`Punto '${s}' non definito.`)}
 function lineParam(line,p){const dx=line.p2[0]-line.p1[0],dy=line.p2[1]-line.p1[1];
