@@ -41,6 +41,10 @@ input[type=range]::-moz-range-thumb{width:46px;height:30px;border:0;background:t
 .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 .18em;line-height:1.25}
 .frac .num{border-bottom:1.6px solid currentColor;padding:0 .35em}.frac .den{padding:0 .35em}
 .sqrt{white-space:nowrap}.sqrt .rad{border-top:1.6px solid currentColor;padding:0 .18em}
+.selfcheck{margin-top:16px;background:var(--glass2);border:1px solid var(--line);border-radius:18px;padding:16px}
+.selfcheck .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:12px 0}
+.selfcheck input{width:100%;border:1px solid var(--line);border-radius:14px;padding:11px;font:inherit;background:var(--glass);color:var(--ink)}
+.selfcheck label{margin:0}.selfcheck .result{white-space:pre-wrap;line-height:1.6;margin-top:12px}
 .error{color:#dc2626;font-weight:800}.ok{color:#059669;font-weight:800}
 @media(max-width:900px){main{grid-template-columns:1fr;padding:10px}#drawing{height:54vh;min-height:330px}.phase{min-width:0}.bar{justify-content:flex-start}}
 @media print{.controls,.bar,.opts,.anim,.tabs{display:none}main{display:block}.card{box-shadow:none;border:0}}
@@ -84,6 +88,18 @@ Inserisci i dati e premi “risolvi in automatico”.</div>
 <div class="drawingWrap"><div class="toolbar"><button id="tbHome" title="Vista completa">⌂</button><button id="tbBack" title="Fase precedente">←</button><button id="tbForward" title="Fase successiva">→</button><button id="tbZoomIn" title="Zoom avanti">⌕＋</button><button id="tbZoomOut" title="Zoom indietro">⌕−</button><button id="tbSave" title="Salva disegno PNG">💾</button></div>
 <svg id="drawing" role="img" aria-label="Disegno topografico"></svg></div>
 </div>
+<section class="selfcheck" id="selfcheck">
+<h2>Controlla i tuoi calcoli</h2>
+<p class="hint">Risolvi prima il problema per conto tuo, senza guardare lo svolgimento. Inserisci i lati che hai calcolato tu — e, se l'hai calcolata, anche la superficie — poi premi <strong>Calcola errore</strong>: ti dico di quanto hai sbagliato su ogni lato e sulla superficie.</p>
+<div class="grid">
+<label>Il tuo AB (m)<input id="myAB" inputmode="decimal" placeholder="es. 120"></label>
+<label>Il tuo AC (m)<input id="myAC" inputmode="decimal" placeholder="es. 85"></label>
+<label>Il tuo BC (m)<input id="myBC" inputmode="decimal" placeholder="es. 80,40"></label>
+<label>La tua superficie S (m², facoltativa)<input id="myS" inputmode="decimal" placeholder="es. 3412,57"></label>
+</div>
+<button id="calcError" class="primary" style="margin-top:0">Calcola errore</button>
+<div class="result" id="errorResult">Prima risolvi il problema con il pulsante “Confermo i dati”, così conosco i valori corretti da confrontare.</div>
+</section>
 <div id="tablePane" hidden><h2>Tabella risultati</h2><table><thead><tr><th>Grandezza</th><th>Risultato</th></tr></thead><tbody id="table"></tbody></table></div>
 </section>
 </main>
@@ -628,6 +644,44 @@ function typesetSteps(steps){
     return `<div>${mathLine(line)}</div>`;
   }).join("");
 }
+
+function correctValues(){
+  if(constructionCase){
+    const pts=constructionCase.points,vals={};
+    for(const [a,b] of [["A","B"],["A","C"],["B","C"]])
+      if(pts[a]&&pts[b])vals[a+b]=dist(pts[a],pts[b]);
+    const area=constructionCase.results.find(r=>/^S\d* = /.test(r));
+    if(area)vals.S=parseFloat(area.split("=")[1].replace(",","."));
+    return vals;
+  }
+  const r=selectedResults().find(x=>x.cases.length&&x.cases[0].values);
+  if(!r)return null;const v=r.cases[0].values;
+  return {AB:v.AB,AC:v.AC,BC:v.BC,S:v.AB*v.AC*sin(v.A)/2};
+}
+$("calcError").onclick=()=>{
+  const out=$("errorResult"),correct=correctValues();
+  if(!correct||correct.S==null){out.innerHTML='<span class="error">Prima risolvi il problema: mi servono i valori corretti da confrontare.</span>';return}
+  const num=id=>{const v=$(id).value.trim().replace(",",".");return v===""?null:parseFloat(v)};
+  const mine={AB:num("myAB"),AC:num("myAC"),BC:num("myBC"),S:num("myS")};
+  if([mine.AB,mine.AC,mine.BC].some(v=>v==null||!(v>0))){
+    out.innerHTML='<span class="error">Inserisci tutti e tre i lati che hai calcolato tu: AB, AC e BC.</span>';return}
+  const lines=[];
+  for(const k of ["AB","AC","BC"]){
+    const err=mine[k]-correct[k];
+    lines.push(`${k}: tu ${fmt(mine[k])} m · corretto ${fmt(correct[k])} m · errore ${err>=0?"+":"−"}${fmt(Math.abs(err))} m (${fmt(Math.abs(err)/correct[k]*100,3)}%)`);
+  }
+  let myArea=mine.S;
+  if(myArea==null){
+    const [a,b,c]=[mine.BC,mine.AC,mine.AB],sp=(a+b+c)/2,rad=sp*(sp-a)*(sp-b)*(sp-c);
+    if(rad<=0){out.innerHTML='<span class="error">I tuoi tre lati non formano un triangolo: controlla i valori inseriti.</span>\n'+esc(lines.join("\n"));return}
+    myArea=Math.sqrt(rad);
+    lines.push(`Superficie dai tuoi lati (formula di Erone): S = √[p(p−BC)(p−AC)(p−AB)] = ${fmt(myArea)} m²`);
+  }
+  const errS=myArea-correct.S,perc=Math.abs(errS)/correct.S*100;
+  lines.push(`Superficie corretta: ${fmt(correct.S)} m²`);
+  lines.push(`ERRORE SULLA SUPERFICIE: ${errS>=0?"+":"−"}${fmt(Math.abs(errS))} m² (${fmt(perc,3)}%) — ${Math.abs(errS)<0.01?"praticamente esatta, bravissimo!":errS>0?"hai sovrastimato la superficie.":"hai sottostimato la superficie."}`);
+  out.innerHTML=esc(lines.join("\n")).replace(/ERRORE SULLA SUPERFICIE:[^\n]*/m,m=>`<strong>${m}</strong>`);
+};
 
 </script>
 </body>
