@@ -48,6 +48,14 @@ input[type=range]::-moz-range-thumb{width:46px;height:30px;border:0;background:t
 .error{color:#dc2626;font-weight:800}.ok{color:#059669;font-weight:800}
 @media(max-width:900px){main{grid-template-columns:1fr;padding:10px}#drawing{height:54vh;min-height:330px}.phase{min-width:0}.bar{justify-content:flex-start}}
 @media print{.controls,.bar,.opts,.anim,.tabs{display:none}main{display:block}.card{box-shadow:none;border:0}}
+
+/* Transizione tema chiaro/scuro */
+body,.card,button,textarea,select,input,.pill,.summary,.steps,.selfcheck,.toolbar,#drawing,h1,h2,.hint,.phaseTitle{
+ transition:background-color .65s ease,background .65s ease,color .65s ease,border-color .65s ease,box-shadow .65s ease,fill .65s ease,stroke .65s ease}
+#drawing *{transition:fill .65s ease,stroke .65s ease,opacity .3s ease}
+#theme{transition:transform .65s cubic-bezier(.34,1.56,.64,1),background-color .65s ease,color .65s ease,border-color .65s ease}
+#theme.spin{transform:rotate(360deg) scale(1.12)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
@@ -555,7 +563,9 @@ if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.
 draw();
 
 // --- Parità con la build desktop ---
-$("theme").onclick=()=>{const dark=document.body.classList.toggle("dark");$("theme").textContent=dark?"☀":"☾";$("theme").title=dark?"Passa al tema chiaro":"Passa al tema scuro";draw()};
+$("theme").onclick=()=>{const btn=$("theme");btn.classList.remove("spin");void btn.offsetWidth;btn.classList.add("spin");
+ const dark=document.body.classList.toggle("dark");btn.textContent=dark?"☀":"☾";btn.title=dark?"Passa al tema chiaro":"Passa al tema scuro";draw();
+ setTimeout(()=>btn.classList.remove("spin"),700)};
 $("sense").onchange=draw;$("coords").onchange=draw;
 $("unit").onchange=()=>{if(autoResults.length||constructionCase)render();else draw()};
 $("tabSolution").onclick=()=>{$("solutionPane").hidden=false;$("tablePane").hidden=true;$("tabSolution").classList.add("active");$("tabTable").classList.remove("active")};
