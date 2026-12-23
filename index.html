@@ -46,6 +46,9 @@ input[type=range]::-moz-range-thumb{width:46px;height:30px;border:0;background:t
 .selfcheck input{width:100%;border:1px solid var(--line);border-radius:14px;padding:11px;font:inherit;background:var(--glass);color:var(--ink)}
 .selfcheck label{margin:0}.selfcheck .result{white-space:pre-wrap;line-height:1.6;margin-top:12px}
 .error{color:#dc2626;font-weight:800}.ok{color:#059669;font-weight:800}
+.spinner{display:inline-block;width:16px;height:16px;margin-right:9px;vertical-align:-3px;border-radius:50%;border:2.5px solid rgba(99,102,241,.25);border-top-color:#4f46e5;border-right-color:#06b6d4;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+button:disabled{opacity:.55;cursor:wait}
 @media(max-width:900px){main{grid-template-columns:1fr;padding:10px}#drawing{height:54vh;min-height:330px}.phase{min-width:0}.bar{justify-content:flex-start}}
 @media print{.controls,.bar,.opts,.anim,.tabs{display:none}main{display:block}.card{box-shadow:none;border:0}}
 
@@ -63,7 +66,7 @@ body,.card,button,textarea,select,input,.pill,.summary,.steps,.selfcheck,.toolba
 <section class="card controls">
 <div class="titleRow"><h1>TopoSolver</h1><button id="theme" title="Passa al tema scuro">☾</button></div>
 <div class="row"><button id="newExercise">＋ Nuovo esercizio</button></div>
-<div class="row" style="margin-top:10px"><button id="photoBtn">Carica foto (OCR)</button><input id="photo" type="file" accept="image/*" hidden></div>
+<div class="row" style="margin-top:10px"><button id="photoBtn">Carica foto (OCR)</button><input id="photo" type="file" accept="image/*,.heic,.heif" hidden></div>
 <div class="step">1. Traccia</div>
 <textarea id="trace" placeholder="Scrivi o incolla la traccia, oppure carica la foto dell'esercizio"></textarea>
 <div class="row" style="margin-top:10px"><button id="extract">Estrai dati</button><button id="exTriangle">Esempio triangolo</button></div>
@@ -661,7 +664,7 @@ function geminiCaseFromPlan(plan){
 async function addGeminiMethod(){
   const trace=$("trace").value.trim(),data=$("data").value.trim();
   if(!trace&&!data)return;
-  $("status").innerHTML='<span class="ok">Risoluzione locale pronta. Gemini sta costruendo disegno e calcoli…</span>';
+  setBusy("Risoluzione locale pronta. Gemini sta costruendo disegno e calcoli…");
   try{
     const plan=await geminiSolvePlan(trace,data);
     const gcase=geminiCaseFromPlan(plan);
@@ -672,7 +675,7 @@ async function addGeminiMethod(){
     let coherent=gcase.results.every(r=>nums(r).every(n=>localNums.some(m=>Math.abs(m-n)<=Math.max(.01,Math.abs(n)*.001))));
     if(!coherent&&localResults){
       // Secondo giro: Gemini rifà calcoli e costruzione con la verifica del motore locale
-      $("status").innerHTML='<span class="ok">Gemini ha risposto ma i numeri non tornano: gli faccio rifare calcoli e costruzione con la verifica TopoSolver…</span>';
+      setBusy("Gemini ha risposto ma i numeri non tornano: gli faccio rifare calcoli e costruzione con la verifica TopoSolver…");
       const plan2=await geminiSolvePlan(trace,data,"VERIFICA TOPOSOLVER (valori corretti da rispettare, rifai i passaggi e la costruzione coerenti con questi): "+localResults);
       const g2=geminiCaseFromPlan(plan2);
       const coh2=g2.results.every(r=>nums(r).every(n=>localNums.some(m=>Math.abs(m-n)<=Math.max(.01,Math.abs(n)*.001))));
@@ -832,7 +835,7 @@ $("photoBtn").onclick=()=>$("photo").click();
 
 
 async function photoVariant(file,mode){
-  const bmp=await createImageBitmap(file);
+  const bmp=await loadBitmap(file);
   // Ingrandisci finché il lato lungo è ~3400px: i pedici diventano leggibili
   const scale=Math.min(4,Math.max(1,3400/Math.max(bmp.width,bmp.height)));
   const W=Math.round(bmp.width*scale),H=Math.round(bmp.height*scale);
@@ -884,20 +887,40 @@ function ocrScore(text,confidence){
 
 const GEMINI_PROXY="https://toposolver.vogliosoldi10078.workers.dev";
 const GEMINI_PROMPT="Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon.";
+
+function setBusy(text){$("status").innerHTML='<span class="spinner" aria-hidden="true"></span>'+esc(text)}
+async function loadBitmap(file){
+  try{return await createImageBitmap(file)}catch(e){}
+  const url=URL.createObjectURL(file);
+  try{const img=new Image();await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url});
+    const c=document.createElement("canvas");c.width=img.naturalWidth;c.height=img.naturalHeight;
+    c.getContext("2d").drawImage(img,0,0);return await createImageBitmap(c);
+  }finally{URL.revokeObjectURL(url)}
+}
+async function fileToInline(file){
+  try{
+    const bmp=await loadBitmap(file);
+    const scale=Math.min(1,2400/Math.max(bmp.width,bmp.height));
+    const c=document.createElement("canvas");
+    c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);
+    c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+    return {mime_type:"image/jpeg",data:c.toDataURL("image/jpeg",0.92).split(",")[1]};
+  }catch(e){
+    // Formato che il browser non decodifica (es. HEIC): manda il file originale a Gemini
+    const buf=new Uint8Array(await file.arrayBuffer());let bin="";
+    for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode(...buf.subarray(i,i+32768));
+    return {mime_type:file.type||"image/heic",data:btoa(bin)};
+  }
+}
 async function geminiReadPhoto(file){
   if(!GEMINI_PROXY)return null;
-  const bmp=await createImageBitmap(file);
-  const scale=Math.min(1,2400/Math.max(bmp.width,bmp.height));
-  const c=document.createElement("canvas");
-  c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);
-  c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
-  const data=c.toDataURL("image/jpeg",0.92).split(",")[1];
+  const inline=await fileToInline(file);
   const res=await fetch(GEMINI_PROXY||"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",{
     method:"POST",
     headers:{"Content-Type":"application/json"},
     body:JSON.stringify({contents:[{parts:[{text:GEMINI_PROMPT},
-      {inline_data:{mime_type:"image/jpeg",data}}]}],
-      generationConfig:{temperature:0}})});
+      {inline_data:inline}]}],
+      generationConfig:{temperature:0}}),signal:AbortSignal.timeout?AbortSignal.timeout(90000):undefined});
   if(!res.ok)throw new Error("Gemini API: errore "+res.status+".");
   const json=await res.json();
   const text=(json.candidates?.[0]?.content?.parts||[]).map(x=>x.text||"").join("\n").trim();
@@ -906,18 +929,19 @@ async function geminiReadPhoto(file){
 }
 $("photo").onchange=async e=>{
   const file=e.target.files[0];if(!file)return;
-  $("status").textContent="Leggo la foto…";
+  $("photoBtn").disabled=true;$("photoBtn").textContent="⏳ Lettura foto in corso…";
+  setBusy("Traduco la foto in testo con Gemini…");
   try{
     // 0) Gemini API: lettura precisa di pedici, segni e angoli greci
     try{
       const gtext=await geminiReadPhoto(file);
       if(gtext){$("trace").value=normalizeOcr(gtext).trim();extractData();
         $("status").innerHTML='<span class="ok">Foto letta con Gemini: controlla i dati e conferma.</span>';return}
-    }catch(gerr){$("status").textContent=gerr.message+" Passo all'OCR locale…"}
+    }catch(gerr){setBusy(gerr.message+" Passo all'OCR locale…")}
     // 1) Motore OCR nativo del browser, se disponibile (molto preciso su Android/Chrome)
     if("TextDetector" in window){
       try{
-        const bmp=await createImageBitmap(file);
+        const bmp=await loadBitmap(file);
         const blocks=await new TextDetector().detect(bmp);
         const text=blocks.map(b=>b.rawValue).join("\n");
         if(ocrScore(text,80)>60){$("trace").value=normalizeOcr(text).trim();extractData();return}
@@ -928,18 +952,19 @@ $("photo").onchange=async e=>{
     const variants=["adaptive","sharp","gray"];
     let best="",bestScore=-1;
     for(let i=0;i<variants.length;i++){
-      $("status").textContent=`Leggo la foto… lettura ${i+1} di ${variants.length}`;
+      setBusy(`Leggo la foto… lettura ${i+1} di ${variants.length}`;
       const img=await photoVariant(file,variants[i]);
       const {data}=await Tesseract.recognize(img,"ita+eng",{
         tessedit_pageseg_mode:"6",preserve_interword_spaces:"1",
         logger:msg=>{if(msg.status==="recognizing text")
-          $("status").textContent=`Leggo la foto… lettura ${i+1} di ${variants.length} (${Math.round(msg.progress*100)}%)`}});
+          setBusy(`Leggo la foto… lettura ${i+1} di ${variants.length} (${Math.round(msg.progress*100)}%)`}});
       const sc=ocrScore(data.text,data.confidence);
       if(sc>bestScore){bestScore=sc;best=data.text}
       if(bestScore>170)break; // lettura già ottima: non serve continuare
     }
     $("trace").value=normalizeOcr(best).trim();extractData();
-  }catch(err){$("status").innerHTML='<span class="error">OCR non riuscito: controlla la connessione o scrivi la traccia a mano.</span>'}
+  }catch(err){$("status").innerHTML='<span class="error">OCR non riuscito ('+esc(err.message||err)+'): controlla la connessione, prova una foto JPG/PNG o scrivi la traccia a mano.</span>'}
+  finally{$("photoBtn").disabled=false;$("photoBtn").textContent="Carica foto (OCR)";e.target.value=""}
 };
 
 
