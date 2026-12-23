@@ -350,53 +350,62 @@ function compensateAngles(v){
 Somma compensata = 180° = 200 gon ✓
 Risultato: α compensato = ${fmt(v.A)}° = ${gon(v.A)}; β compensato = ${fmt(v.B)}° = ${gon(v.B)}; γ compensato = ${fmt(v.C)}° = ${gon(v.C)}`;
 }
+function fixSubscripts(src){
+  const L="(?<![A-Za-zÀ-ÿ0-9_])([A-ZΑΒΓΔαβγδ]|alfa|alpha|beta|gamma|delta)", D="(\\d+[.,]\\d+)";
+  const r=(p,f)=>{t=t.replace(new RegExp(p,"g"),f)};
+  let t=String(src).replace(/[₀-₉]/g,c=>"₀₁₂₃₄₅₆₇₈₉".indexOf(c)).normalize("NFD").replace(/\u0302/g,"").normalize("NFC")
+    .replace(/\\(?:wide)?hat\s*\{?\s*([A-Za-z]+)\s*\}?/g,"$1").replace(/\$|\*\*/g,"");
+  r(L+"[ \\t]*\\^?[ \\t]*_[ \\t]*\\{?[ \\t]*([1-9])[ \\t]*\\}?","$1$2");
+  r(L+"[ \\t]*=[ \\t]*([1-9])(?:[ \\t]*=[ \\t]*|[ \\t]+(?="+D+"))","$1$2=");
+  r(L+"[ \\t]+([1-9])(?:[ \\t]*[=:][ \\t]*|[ \\t]+(?="+D+"))","$1$2=");
+  r(L+"([1-9])(?:[ \\t]*:[ \\t]*|[ \\t]+)(?="+D+"[ \\t]*(?:gon|grad|°|rad))","$1$2=");
+  return t;
+}
 function readTriangles(source){
-  const t=String(source).replace(/[₀-₉]/g,c=>"₀₁₂₃₄₅₆₇₈₉".indexOf(c)).normalize("NFD").replace(/\u0302/g,"")
-    .replace(/\\(?:wide)?hat\s*\{?\s*([A-Z])\s*\}?/g,"$1").replace(/\b([A-Z])\s*\^?\s*_\s*\{?\s*(\d)\s*\}?/g,"$1$2").replace(/[$*]/g,"").replace(/(?<![A-Za-z])([A-Z])\s*=\s*([1-9])\s*=\s*/g,"$1$2=").replace(/(?<![A-Za-z])([A-Z])\s+([1-9])\s*=\s*/g,"$1$2=");
+  const t=fixSubscripts(source)
+    .replace(/\b[XY]\s*[_(]?\s*[A-Z]?\s*\)?\s*=\s*[+-]?\d+(?:[.,]\d+)?/g," ").replace(/\b[A-Z]\s*=?\s*\([^)\n]*\)/g," ");
   const unit=detectAngleUnit(t)||"gon", U="(gon|grad(?!i)|gradi|centesimali|rad(?:ianti)?|°)", N="(\\d+(?:[.,]\\d+)?)";
   const deg=(v,u)=>{v=parseFloat(v.replace(",","."));u=(u||unit).toLowerCase();return /^(gon|grad$|cent)/.test(u)?v*0.9:/^rad/.test(u)?v*180/Math.PI:v};
+  const named=x=>[...x.matchAll(new RegExp("(?<![A-Za-z0-9])([A-WZ])([1-9]?)\\s*=\\s*"+N+"\\s*"+U+"?(?!\\s*m\\b)","g"))];
   const names=[];
-  for(const m of t.matchAll(/\b[Tt]riangol[oi]\s+((?:[A-Z]{3}\b[\s,|e]*(?:[Tt]riangolo\s+)?)+)/g))
-    for(const n of m[1].match(/\b[A-Z]{3}\b/g))if(!names.includes(n))names.push(n);
-  const tris=[],groups={};
-  for(const m of t.matchAll(new RegExp("(?<![A-Za-z])([A-Z])([1-9])\\s*=\\s*"+N+"\\s*"+U+"?","g")))
-    (groups[m[2]]=groups[m[2]]||{})[m[1]]=deg(m[3],m[4]);
-  const plain={};
-  for(const m of t.matchAll(new RegExp("(?<![A-Za-z0-9])([A-Z])\\s*=\\s*"+N+"\\s*"+U+"?","g")))
-    if(!(m[1] in plain))plain[m[1]]=deg(m[2],m[3]);
-  if(Object.keys(plain).length>=3)groups["0"]=plain;
-  else for(const k of Object.keys(groups))for(const v of Object.keys(plain))if(!(v in groups[k]))groups[k][v]=plain[v];
-  for(const k of Object.keys(groups).sort()){
-    const l=Object.keys(groups[k]);if(l.length<2)continue;
+  for(const m of t.matchAll(/\b[Tt][Rr][Ii][Aa][Nn][Gg][Oo][Ll][OoIi]\s+((?:[A-Z]{3}\b(?:[\s,|]|\be\b|[Tt]riangolo|TRIANGOLO)*)+)/g))
+    for(const n of m[1].match(/\b[A-Z]{3}\b/g))if(!names.includes(n)&&!["GON","RAD"].includes(n))names.push(n);
+  const declared=names.length>0;
+  if(!declared)for(const m of t.matchAll(/^\s*([A-Z]{3})\b\s*[:|\-]/gm))if(!names.includes(m[1])&&!["GON","RAD"].includes(m[1]))names.push(m[1]);
+  const found={},errors=[];
+  const put=(n,v,sb,val)=>{const x=found[n]=found[n]||{verts:n.split(""),angs:{},sub:{}};if(!(v in x.angs)){x.angs[v]=val;x.sub[v]=sb}};
+  // 1) righe "TRIANGOLO BAP: ..." : fanno fede i nomi scritti
+  for(const n of names)for(const m of t.matchAll(new RegExp("\\b"+n+"\\b[ \\t]*[:|\\-]((?:(?![Tt]riangolo|TRIANGOLO)[^\\n])*)","g"))){
+    const a=named(m[1]);
+    for(const x of a){if(n.includes(x[1]))put(n,x[1],x[2],deg(x[3],x[4]));else errors.push(`nel triangolo ${n} compare l'angolo ${x[1]}${x[2]}, che non è un suo vertice`)}
+    const nums=[...m[1].matchAll(new RegExp(N+"\\s*"+U+"?","g"))];
+    if(!a.length&&!m[1].includes("=")&&nums.length===3)n.split("").forEach((v,i)=>put(n,v,"",deg(nums[i][1],nums[i][2])));
+  }
+  // 2) tabelle: angoli raggruppati per pedice, assegnati solo a un triangolo che li contiene
+  const groups={};
+  for(const x of named(t)){const k=x[2]||"0";(groups[k]=groups[k]||{})[x[1]]=groups[k][x[1]]||[deg(x[3],x[4]),x[2]]}
+  for(const [k,g] of Object.entries(groups).sort()){
+    const l=Object.keys(g);if(l.length<(k==="0"?3:2))continue;
     let n=names.find(n=>l.every(v=>n.includes(v)));
-    if(!n){let best=1;for(const c of names){const ov=l.filter(v=>c.includes(v)).length;if(ov>best){best=ov;n=c}}}
-    if(n&&l.length===3){
-      const missing=n.split("").filter(v=>!l.includes(v)),extra=l.filter(v=>!n.includes(v)),angs={...groups[k]};
-      extra.forEach((v,i)=>{if(missing[i]){angs[missing[i]]=angs[v];delete angs[v]}});
-      tris.push({verts:n.split(""),angs});
-    }else if(l.length===3)tris.push({verts:l,angs:groups[k]});
+    if(!n&&!declared&&l.length===3){n=l.join("");names.push(n)}
+    if(n)for(const v of l)put(n,v,g[v][1],g[v][0]);
+    else if(declared&&k!=="0")errors.push(`gli angoli ${l.map(v=>v+k).join(", ")} non corrispondono a nessun triangolo dichiarato (${names.join(", ")})`);
   }
-  if(!tris.length)for(const line of t.split(/\n|;/)){
-    const vm=line.match(/\b([A-Z]{3})\b\s*[:\-|]?\s*(.*)$/);
-    if(!vm||["GON","RAD"].includes(vm[1])||new Set(vm[1]).size<3)continue;
-    const verts=vm[1].split(""),angs={};
-    const named=[...vm[2].matchAll(new RegExp("(?<![A-Za-z])([A-Zαβγ]|alfa|alpha|beta|gamma)\\s*=\\s*"+N+"\\s*"+U+"?","g"))];
-    if(named.length>=2){
-      const inside=named.every(m=>verts.includes(m[1])),g={A:0,B:1,C:2,"α":0,alfa:0,alpha:0,"β":1,beta:1,"γ":2,gamma:2};
-      for(const m of named){const v=inside?m[1]:verts[g[m[1]]];if(v)angs[v]=deg(m[2],m[3])}
-    }else{
-      const n=[...vm[2].matchAll(new RegExp(N+"\\s*"+U+"?","g"))];
-      if(n.length===3&&!vm[2].includes("="))verts.forEach((v,i)=>angs[v]=deg(n[i][1],n[i][2]));
-    }
-    if(Object.keys(angs).length>=2)tris.push({verts,angs});
-  }
+  const tris=names.map(n=>found[n]).filter(x=>x&&Object.keys(x.angs).length>=2);
+  if(declared&&tris.length)for(const n of names)if(!tris.some(x=>x.verts.join("")===n))errors.push(`mancano gli angoli del triangolo ${n}`);
   let base=null;
   for(const m of t.matchAll(/\b([A-Z]{2})\b[^=\d\[\]]{0,40}?(?:=|\bdi\b|misura|vale|lungo)\s*(\d+(?:[.,]\d+)?)\s*m\b/g))
     if(tris.some(x=>[...m[1]].every(v=>x.verts.includes(v)))){base={side:m[1],len:parseFloat(m[2].replace(",","."))};break}
-  return {base,tris,unit};
+  return {base,tris,unit,errors:[...new Set(errors)]};
 }
 function parseTriangulation(source){
+  const bad=String(source).match(/DA CORREGGERE:[^\n]*/);if(bad)throw new Error(bad[0]);
   const r=readTriangles(source);
+  if(r.errors.length)throw new Error("Controlla i dati: "+r.errors.join("; ")+".");
+  if(!r.base){const c={};for(const m of fixSubscripts(source).matchAll(/\b([XY])_?([A-Z])\s*=\s*([+-]?\d+(?:[.,]\d+)?)/g))(c[m[2]]=c[m[2]]||{})[m[1]]=parseFloat(m[3].replace(",","."));
+    const ok=v=>c[v]&&"X"in c[v]&&"Y"in c[v];
+    for(const x of r.tris)for(const [p,q] of [[0,1],[0,2],[1,2]]){const P=x.verts[p],Q=x.verts[q];
+      if(!r.base&&ok(P)&&ok(Q))r.base={side:P+Q,len:Math.hypot(c[Q].X-c[P].X,c[Q].Y-c[P].Y)}}}
   if(!r.tris.length)throw new Error("Nessun triangolo riconosciuto. Formato: BASE AB=1000 m / TRIANGOLO ABC: A=50gon B=60gon C=89gon");
   return {...r,gon:x=>fmt(x*200/180)+" gon"};
 }
@@ -969,11 +978,12 @@ $("tabTable").onclick=()=>{$("solutionPane").hidden=true;$("tablePane").hidden=f
 $("newExercise").onclick=()=>{$("trace").value="";$("data").value="";autoResults=[];constructionCase=null;plain="";$("filter").innerHTML="<option>Prima risolvi in automatico</option>";$("filter").disabled=true;$("summary").innerHTML="<b>RIASSUNTO</b>\nNuovo esercizio: carica una foto o scrivi la traccia.";$("solution").innerHTML="";$("table").innerHTML="";progress=1;draw()};
 
 
-function greekAngles(t){
+function greekAngles(t){t=fixSubscripts(t);
   const map={"α":"A","Α":"A","β":"B","Β":"B","γ":"C","Γ":"C","δ":"D","Δ":"D",
              "alfa":"A","alpha":"A","beta":"B","gamma":"C","delta":"D"};
-  return t.replace(/(?:angolo\s+)?(α|Α|β|Β|γ|Γ|δ|Δ|alfa|alpha|beta|gamma|delta)(?![a-zA-Z])\s*(?:=|:|di|misura|vale)?\s*(?=[+-]?\d)/gi,
-    (m,g)=>(map[g.toLowerCase()]||map[g]||g)+"=");
+  return t.replace(/(?:angolo\s+)?(α|Α|β|Β|γ|Γ|δ|Δ|alfa|alpha|beta|gamma|delta)(?![a-zA-Z]|[1-9](?![\d.,]))\s*(?:=|:|di|misura|vale)?\s*(?=[+-]?\d)/gi,
+    (m,g)=>(map[g.toLowerCase()]||map[g]||g)+"=")
+    .replace(/(?<![A-Za-z])(α|β|γ|δ|alfa|alpha|beta|gamma|delta)(?=[1-9]\s*=)/gi,g=>map[g.toLowerCase()]);
 }
 function normalizeOcr(t){t=greekAngles(t);
   return t
@@ -1017,9 +1027,11 @@ function extractData(){$("trace").value=greekAngles($("trace").value);
     const out=x=>+(tri.unit==="gon"?x/0.9:tri.unit==="rad"?x*Math.PI/180:x).toFixed(8),u=tri.unit==="deg"?"°":tri.unit;
     const rows=["TRIANGOLAZIONE (angoli in "+tri.unit+")"];
     if(tri.base)rows.push(`BASE ${tri.base.side}=${tri.base.len} m`);
-    for(const x of tri.tris)rows.push(`TRIANGOLO ${x.verts.join("")}: `+x.verts.filter(v=>v in x.angs).map(v=>`${v}=${out(x.angs[v])}${u}`).join(" "));
+    for(const x of tri.tris)rows.push(`TRIANGOLO ${x.verts.join("")}: `+x.verts.filter(v=>v in x.angs).map(v=>`${v}${x.sub[v]||""}=${out(x.angs[v])}${u}`).join(" "));
+    for(const n of names)rows.push(`X${n}=${pts[n][0]}`,`Y${n}=${pts[n][1]}`);
+    for(const e of tri.errors)rows.push("DA CORREGGERE: "+e+" (correggi le righe sopra e cancella questa)");
     $("data").value=rows.join("\n");
-    $("status").innerHTML='<span class="ok">Triangolazione: '+tri.tris.length+' triangoli letti'+(tri.base?'':', lato noto NON trovato (aggiungi BASE AB=... m)')+'. Controlla i valori e conferma.</span>';
+    $("status").innerHTML='<span class="ok">Triangolazione: '+tri.tris.length+' triangoli letti'+(names.length?', coordinate di '+names.join(', '):'')+(tri.base||names.length>1?'':', lato noto NON trovato (aggiungi BASE AB=... m)')+(tri.errors.length?'. ATTENZIONE: '+tri.errors.join('; '):'')+'. Controlla i valori e conferma.</span>';
     return}
   const unit=detectAngleUnit(t);
   if(unit)$("unit").value=unit==="deg"?"dms":unit;
@@ -1118,7 +1130,7 @@ function ocrScore(text,confidence){
 }
 
 const GEMINI_PROXY="https://toposolver.vogliosoldi10078.workers.dev";
-const GEMINI_PROMPT="REGOLA TABELLE: trascrivi ogni tabella di angoli RIGA PER RIGA, una riga per triangolo, con il nome del triangolo ESATTAMENTE come sul libro (es. BAP, non BAC) e la lettera di ogni angolo uguale al suo vertice, nel formato TRIANGOLO MAC: M1=77,8008 gon; A1=71,4496 gon; C1=50,7446 gon (anche se sulla foto il triangolo è una colonna). Conserva i pedici numerici attaccati alla lettera (C3, B2: mai B=1=...), anche per gli angoli normali senza pedice scrivi A=... B=... C=... e scrivi l'unità (gon, grad, rad o gradi) dopo OGNI angolo. Scrivi il lato noto come AB=3517,00 m. Non usare LaTeX. Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon; scrivi SEMPRE l'unità dopo ogni angolo (gon, gradi o rad), anche nella riga DATI. Se è una triangolazione con tabella di angoli, trascrivi ogni riga come TRIANGOLO ABC: A=...gon B=...gon C=...gon e il lato noto come BASE AB=... m.";
+const GEMINI_PROMPT="PEDICI: il numero piccolo accanto alla lettera fa parte del NOME dell'angolo. GIUSTO: B2=35,35 gon. SBAGLIATO: B=2. SBAGLIATO: B=2=35,35. NOMI: GIUSTO: TRIANGOLO BAP: B1=... gon; A1=... gon; P1=... gon e TRIANGOLO APN: A2=... gon; P2=... gon; N2=... gon. Usa i vertici dichiarati dal libro (mai BAC se è scritto BAP). COORDINATE: trascrivi sempre tutte le coordinate con il segno, anche se ci sono tabelle di angoli. REGOLA TABELLE: trascrivi ogni tabella di angoli RIGA PER RIGA, una riga per triangolo, con il nome del triangolo ESATTAMENTE come sul libro (es. BAP, non BAC) e la lettera di ogni angolo uguale al suo vertice, nel formato TRIANGOLO MAC: M1=77,8008 gon; A1=71,4496 gon; C1=50,7446 gon (anche se sulla foto il triangolo è una colonna). Conserva i pedici numerici attaccati alla lettera (C3, B2: mai B=1=...), anche per gli angoli normali senza pedice scrivi A=... B=... C=... e scrivi l'unità (gon, grad, rad o gradi) dopo OGNI angolo. Scrivi il lato noto come AB=3517,00 m. Non usare LaTeX. Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon; scrivi SEMPRE l'unità dopo ogni angolo (gon, gradi o rad), anche nella riga DATI. Se è una triangolazione con tabella di angoli, trascrivi ogni riga come TRIANGOLO ABC: A=...gon B=...gon C=...gon e il lato noto come BASE AB=... m.";
 
 
 let heicLib=null;
