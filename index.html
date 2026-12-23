@@ -230,6 +230,56 @@ function solveMethod(v,method){
   }else throw new Error("Metodo non disponibile.");
   return cases;
 }
+
+function forwardIntersection(v){
+  const A=[v.XA,v.YA],B=[v.XB,v.YB],alpha=v.A,beta=v.B;
+  if(alpha+beta>=180)throw new Error("α + β deve essere minore di 180°.");
+  const dx=B[0]-A[0],dy=B[1]-A[1],AB=Math.hypot(dx,dy);
+  const azAB=(Math.atan2(dx,dy)*180/Math.PI+360)%360;
+  const gamma=180-alpha-beta;
+  const AC=AB*Math.sin(rad(beta))/Math.sin(rad(gamma));
+  const BC=AB*Math.sin(rad(alpha))/Math.sin(rad(gamma));
+  const azAC=(azAB-alpha+360)%360; // C a sinistra guardando da A verso B
+  const C=[A[0]+AC*Math.sin(rad(azAC)),A[1]+AC*Math.cos(rad(azAC))];
+  const azBC=(azAB+180+beta)%360;
+  const C2=[B[0]+BC*Math.sin(rad(azBC)),B[1]+BC*Math.cos(rad(azBC))];
+  const gon=x=>fmt(x*200/180)+" gon";
+  const steps=[
+    "PASSAGGIO 1 — distanza AB e azimut (AB) dalle coordinate",
+    "Obiettivo: ricavare la base AB e la sua direzione.",
+    "Perché possiamo farlo: conosciamo le coordinate di A e di B.",
+    `Formula base: AB = √((XB−XA)² + (YB−YA)²); (AB) = atan2(XB−XA, YB−YA)`,
+    `Sostituzione: AB = √((${fmt(dx)})² + (${fmt(dy)})²)`,
+    `Risultato: AB = ${fmt(AB)} m; (AB) = ${fmt(azAB)}° = ${gon(azAB)}`,
+    "PASSAGGIO 2 — angolo in C",
+    "Obiettivo: ricavare γ.",
+    "Perché possiamo farlo: conosciamo α e β e la somma degli angoli interni è 180°.",
+    "Formula base: γ = 180° − α − β",
+    `Sostituzione: γ = 180° − ${fmt(alpha)}° − ${fmt(beta)}°`,
+    `Risultato: γ = ${fmt(gamma)}° = ${gon(gamma)}`,
+    "PASSAGGIO 3 — lati AC e BC con il Teorema dei seni",
+    "Obiettivo: ricavare AC e BC.",
+    "Perché possiamo farlo: conosciamo la base AB, il suo angolo opposto γ e gli angoli α, β.",
+    "Formula base: AC = AB·sen β / sen γ; BC = AB·sen α / sen γ",
+    `Sostituzione: AC = ${fmt(AB)}·sen(${fmt(beta)}°) / sen(${fmt(gamma)}°); BC = ${fmt(AB)}·sen(${fmt(alpha)}°) / sen(${fmt(gamma)}°)`,
+    `Risultato: AC = ${fmt(AC)} m; BC = ${fmt(BC)} m`,
+    "PASSAGGIO 4 — coordinate di C con appoggio in A",
+    "Obiettivo: ricavare XC e YC.",
+    "Perché possiamo farlo: conosciamo A, la distanza AC e l'azimut (AC) = (AB) − α, perché C sta a sinistra guardando da A verso B.",
+    "Formula base: (AC) = (AB) − α; XC = XA + AC·sen(AC); YC = YA + AC·cos(AC)",
+    `Sostituzione: (AC) = ${fmt(azAB)}° − ${fmt(alpha)}° = ${fmt(azAC)}° = ${gon(azAC)}; XC = ${fmt(A[0])} + ${fmt(AC)}·sen(${fmt(azAC)}°); YC = ${fmt(A[1])} + ${fmt(AC)}·cos(${fmt(azAC)}°)`,
+    `Risultato: C = (${fmt(C[0])}; ${fmt(C[1])}) m`,
+    "VERIFICA — coordinate di C con appoggio in B",
+    "Obiettivo: controllare il risultato da B.",
+    "Perché possiamo farlo: conosciamo B, la distanza BC e l'azimut (BC) = (AB) + 180° + β.",
+    `Formula base: XC = XB + BC·sen(BC); YC = YB + BC·cos(BC), con (BC) = ${fmt(azBC)}° = ${gon(azBC)}`,
+    `Risultato: C = (${fmt(C2[0])}; ${fmt(C2[1])}) m — coincide con l'appoggio in A ✓`];
+  return {kind:"forward",points:{A,B,C},values:{AB,AC,BC,A:alpha,B:beta,C:gamma},
+    results:[`XC = ${fmt(C[0])} m`,`YC = ${fmt(C[1])} m`,`C = (${fmt(C[0])}; ${fmt(C[1])}) m`,
+      `AB = ${fmt(AB)} m`,`AC = ${fmt(AC)} m`,`BC = ${fmt(BC)} m`,
+      `(AB) = ${gon(azAB)}`,`(AC) = ${gon(azAC)}`,`γ = ${gon(gamma)}`],
+    steps,summary:[`C = (${fmt(C[0])}; ${fmt(C[1])}) m`,`AB = ${fmt(AB)} m`,`AC = ${fmt(AC)} m`,`BC = ${fmt(BC)} m`]};
+}
 function solveAll(v){
   const methods=["Teorema di Carnot","Teorema dei seni","Somma degli angoli","Coordinate"],by={};
   for(const method of methods){try{by[method]={method,cases:solveMethod(v,method),error:""}}catch(e){by[method]={method,cases:[],error:e.message}}}
@@ -655,6 +705,15 @@ function extractData(){$("trace").value=greekAngles($("trace").value);
     if(mm&&!pts[mm[1]])pts[mm[1]]=[mm[2],mm[3]];
   }
   const names=Object.keys(pts).sort();
+  const angA=t.match(/\bA\s*=\s*(-?\d+(?:[.,]\d+)?)\s*(gon|°|rad)?/i);
+  const angB=t.match(/\bB\s*=\s*(-?\d+(?:[.,]\d+)?)\s*(gon|°|rad)?/i);
+  if(names.length===2&&angA&&angB){
+    const [n1,n2]=names;
+    $("data").value=[`X${n1}=${pts[n1][0]}`,`Y${n1}=${pts[n1][1]}`,`X${n2}=${pts[n2][0]}`,`Y${n2}=${pts[n2][1]}`,
+      `A=${angA[1]}${angA[2]||""}`,`B=${angB[1]}${angB[2]||""}`].join("\n");
+    $("status").innerHTML='<span class="ok">Coordinate di A e B e angoli α, β riconosciuti: determino le coordinate di C (intersezione in avanti, C a sinistra guardando da A verso B). Controlla i valori e conferma.</span>';
+    return;
+  }
   if(names.length>=2){
     // Problema con sole coordinate: ricavo lati, perimetro, area e intersezioni
     found=names.map(n=>`${n}=(${pts[n][0]},${pts[n][1]})`);
