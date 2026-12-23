@@ -352,7 +352,7 @@ Risultato: α compensato = ${fmt(v.A)}° = ${gon(v.A)}; β compensato = ${fmt(v.
 }
 function readTriangles(source){
   const t=String(source).replace(/[₀-₉]/g,c=>"₀₁₂₃₄₅₆₇₈₉".indexOf(c)).normalize("NFD").replace(/\u0302/g,"")
-    .replace(/\\(?:wide)?hat\s*\{?\s*([A-Z])\s*\}?/g,"$1").replace(/\b([A-Z])\s*\^?\s*_\s*\{?\s*(\d)\s*\}?/g,"$1$2").replace(/[$*]/g,"");
+    .replace(/\\(?:wide)?hat\s*\{?\s*([A-Z])\s*\}?/g,"$1").replace(/\b([A-Z])\s*\^?\s*_\s*\{?\s*(\d)\s*\}?/g,"$1$2").replace(/[$*]/g,"").replace(/(?<![A-Za-z])([A-Z])\s*=\s*([1-9])\s*=\s*/g,"$1$2=").replace(/(?<![A-Za-z])([A-Z])\s+([1-9])\s*=\s*/g,"$1$2=");
   const unit=detectAngleUnit(t)||"gon", U="(gon|grad(?!i)|gradi|centesimali|rad(?:ianti)?|°)", N="(\\d+(?:[.,]\\d+)?)";
   const deg=(v,u)=>{v=parseFloat(v.replace(",","."));u=(u||unit).toLowerCase();return /^(gon|grad$|cent)/.test(u)?v*0.9:/^rad/.test(u)?v*180/Math.PI:v};
   const names=[];
@@ -361,6 +361,11 @@ function readTriangles(source){
   const tris=[],groups={};
   for(const m of t.matchAll(new RegExp("(?<![A-Za-z])([A-Z])([1-9])\\s*=\\s*"+N+"\\s*"+U+"?","g")))
     (groups[m[2]]=groups[m[2]]||{})[m[1]]=deg(m[3],m[4]);
+  const plain={};
+  for(const m of t.matchAll(new RegExp("(?<![A-Za-z0-9])([A-Z])\\s*=\\s*"+N+"\\s*"+U+"?","g")))
+    if(!(m[1] in plain))plain[m[1]]=deg(m[2],m[3]);
+  if(Object.keys(plain).length>=3)groups["0"]=plain;
+  else for(const k of Object.keys(groups))for(const v of Object.keys(plain))if(!(v in groups[k]))groups[k][v]=plain[v];
   for(const k of Object.keys(groups).sort()){
     const l=Object.keys(groups[k]);if(l.length<2)continue;
     const n=names.find(n=>l.every(v=>n.includes(v)));
@@ -1108,7 +1113,7 @@ function ocrScore(text,confidence){
 }
 
 const GEMINI_PROXY="https://toposolver.vogliosoldi10078.workers.dev";
-const GEMINI_PROMPT="REGOLA TABELLE: trascrivi ogni tabella di angoli RIGA PER RIGA, una riga per triangolo nel formato TRIANGOLO MAC: M1=77,8008 gon; A1=71,4496 gon; C1=50,7446 gon (anche se sulla foto il triangolo è una colonna). Conserva i pedici numerici (C3, B2) e scrivi l'unità (gon, grad, rad o gradi) dopo OGNI angolo. Scrivi il lato noto come AB=3517,00 m. Non usare LaTeX. Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon; scrivi SEMPRE l'unità dopo ogni angolo (gon, gradi o rad), anche nella riga DATI. Se è una triangolazione con tabella di angoli, trascrivi ogni riga come TRIANGOLO ABC: A=...gon B=...gon C=...gon e il lato noto come BASE AB=... m.";
+const GEMINI_PROMPT="REGOLA TABELLE: trascrivi ogni tabella di angoli RIGA PER RIGA, una riga per triangolo nel formato TRIANGOLO MAC: M1=77,8008 gon; A1=71,4496 gon; C1=50,7446 gon (anche se sulla foto il triangolo è una colonna). Conserva i pedici numerici attaccati alla lettera (C3, B2: mai B=1=...), anche per gli angoli normali senza pedice scrivi A=... B=... C=... e scrivi l'unità (gon, grad, rad o gradi) dopo OGNI angolo. Scrivi il lato noto come AB=3517,00 m. Non usare LaTeX. Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon; scrivi SEMPRE l'unità dopo ogni angolo (gon, gradi o rad), anche nella riga DATI. Se è una triangolazione con tabella di angoli, trascrivi ogni riga come TRIANGOLO ABC: A=...gon B=...gon C=...gon e il lato noto come BASE AB=... m.";
 
 
 let heicLib=null;
