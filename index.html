@@ -617,7 +617,7 @@ function normalizeOcr(t){
     .replace(/[−–—]/g,"-").replace(/[“”]/g,'"').replace(/[‘’]/g,"'")
     .replace(/\b([XY])\s*[,._]?\s*[4aA]\b/g,"$1A")
     .replace(/\b([XY])\s*[,._]?\s*[8bB]\b/g,"$1B")
-    .replace(/\b([XY])\s*[,._]?\s*[cC(]\b/g,"$1C")
+    .replace(/\b([XY])\s*[,._]?\s*[cC(](?=[\s=])/g,"$1C")
     .replace(/\b([XY])\s*[,._]?\s*[dD]\b/g,"$1D")
     .replace(/\b([XY])\s*[,._]?\s*[eE]\b/g,"$1E")
     .replace(/\b([XY])\s*[,._]?\s*[fF]\b/g,"$1F")
