@@ -311,6 +311,128 @@ function compensateAngles(v){
 Somma compensata = 180° = 200 gon ✓
 Risultato: α compensato = ${fmt(v.A)}° = ${gon(v.A)}; β compensato = ${fmt(v.B)}° = ${gon(v.B)}; γ compensato = ${fmt(v.C)}° = ${gon(v.C)}`;
 }
+function parseTriangulation(source){
+  const unit=detectAngleUnit(source)||"gon";
+  const conv=(v,u)=>{v=parseFloat(String(v).replace(",","."));
+    u=(u||unit||"deg").toLowerCase();
+    if(/gon|grad|centesimal/.test(u))return v*0.9;
+    if(/rad/.test(u))return v*180/Math.PI;
+    return v};
+  const gon=x=>fmt(x*200/180)+" gon";
+  // lato noto: BASE AB=1234,56 m  oppure AB=1234,56 m fuori dalle righe triangolo
+  let base=null;
+  const bm=source.match(/(?:base|lato noto|lato)\s*([A-Z]{2})\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m?/i)
+        ||source.match(/^\s*([A-Z]{2})\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m\s*$/im);
+  if(bm)base={side:bm[1].toUpperCase(),len:parseFloat(bm[2].replace(",","."))};
+  const tris=[];
+  for(const line of source.split(/\n|;/)){
+    const vm=line.match(/(?:triangolo\s*)?\b([A-Z])([A-Z])([A-Z])\b\s*[:\-]?\s*(.*)$/i);
+    if(!vm)continue;
+    const verts=[vm[1],vm[2],vm[3]].map(x=>x.toUpperCase()),rest=vm[4];
+    if(new Set(verts).size<3||["GON","RAD"].includes(verts.join("")))continue;
+    const angs={};
+    // forme: A=50,1gon B=60,2gon C=89,6gon | alfa=.. beta=.. gamma=.. | 50,1 60,2 89,6
+    const named=[...rest.matchAll(/(?:^|[\s,])([A-Zαβγ]|alfa|alpha|beta|gamma)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|grad|centesimali|rad|radianti|°)?/gi)];
+    if(named.length>=2){
+      const gmap={"α":0,"alfa":0,"alpha":0,"β":1,"beta":1,"γ":2,"gamma":2};
+      for(const m of named){
+        let idx=gmap[m[1].toLowerCase()];
+        if(idx===undefined)idx=verts.indexOf(m[1].toUpperCase());
+        if(idx>=0)angs[verts[idx]]=conv(m[2],m[3]);
+      }
+    }else{
+      const nums=[...rest.matchAll(/([+-]?\d+(?:[.,]\d+)?)\s*(gon|grad|centesimali|rad|radianti|°)?/g)];
+      if(nums.length>=3)verts.forEach((v,i)=>angs[v]=conv(nums[i][1],nums[i][2]));
+    }
+    if(Object.keys(angs).length>=2)tris.push({verts,angs});
+  }
+  if(!tris.length)throw new Error("Nessun triangolo riconosciuto. Formato: TRIANGOLAZIONE / BASE AB=1000 m / ABC: A=50gon B=60gon C=89gon");
+  return {base,tris,unit,gon};
+}
+function solveTriangulation(source){
+  const {base,tris,gon}=parseTriangulation(source);
+  const steps=[],results=[];
+  // 1) Compensazione di ogni triangolo
+  for(const t of tris){
+    const vs=t.verts;
+    if(vs.every(v=>v in t.angs)){
+      const sum=vs.reduce((a,v)=>a+t.angs[v],0),err=180-sum,corr=err/3;
+      steps.push(`PASSAGGIO — verifica e compensazione triangolo ${vs.join("")}\nPerché possiamo farlo: la somma degli angoli misurati è ${gon(sum)} e deve fare 200 gon.\nFormula base: errore e = 200 gon − (α+β+γ); correzione = e/3\nSostituzione: e = ${gon(err)}; correzione = ${gon(corr)} per angolo\nTabella angoli compensati ${vs.join("")}:\n`+
+        vs.map(v=>`${v} | misurato ${gon(t.angs[v])} | correzione ${gon(corr)} | compensato ${gon(t.angs[v]+corr)}`).join("\n")+
+        `\nRisultato: somma compensata = 200 gon ✓`);
+      vs.forEach(v=>t.angs[v]+=corr);
+    }else{
+      const missing=vs.find(v=>!(v in t.angs));
+      t.angs[missing]=180-vs.filter(v=>v!==missing).reduce((a,v)=>a+t.angs[v],0);
+      steps.push(`PASSAGGIO — angolo mancante triangolo ${vs.join("")}\nPerché possiamo farlo: conosciamo due angoli e la somma è 200 gon.\nFormula base: ${missing} = 200 gon − gli altri due\nRisultato: ${missing} = ${gon(t.angs[missing])}`);
+    }
+  }
+  const sideName=(a,b)=>[a,b].sort().join("");
+  const oppSide=(t,v)=>sideName(...t.verts.filter(x=>x!==v));
+  const oppAngle=(t,s)=>t.verts.find(v=>oppSide(t,v)===s);
+  // 2) Figura fittizia: ipotizzo il lato noto = 1000 m
+  const assumed=1000;
+  const fict={};
+  const startSide=base?sideName(base.side[0],base.side[1]):oppSide(tris[0],tris[0].verts[2]);
+  fict[startSide]=assumed;
+  steps.push(`PASSAGGIO — figura fittizia\nPerché possiamo farlo: gli angoli fissano la forma della triangolazione ma non la scala; ipotizzo un lato e poi correggo con il fattore k.\nFormula base: lato fittizio ${startSide}' = ${assumed} m (ipotesi)\nRisultato: costruisco tutta la figura fittizia con il teorema dei seni`);
+  let changed=true,guard=0;
+  while(changed&&guard++<50){changed=false;
+    for(const t of tris){
+      const known=t.verts.map(v=>oppSide(t,v)).find(s=>s in fict);
+      if(!known)continue;
+      const ka=t.angs[oppAngle(t,known)];
+      for(const v of t.verts){const s=oppSide(t,v);
+        if(!(s in fict)){fict[s]=fict[known]*sin(t.angs[v])/sin(ka);changed=true}}
+    }
+  }
+  for(const t of tris){
+    steps.push(`PASSAGGIO — lati fittizi triangolo ${t.verts.join("")} con il Teorema dei seni\nPerché possiamo farlo: nella figura fittizia conosciamo un lato e tutti gli angoli compensati.\nFormula base: lato = lato noto' · sen(angolo opposto) / sen(angolo opposto al lato noto)\nRisultato: `+
+      t.verts.map(v=>`${oppSide(t,v)}' = ${fmt(fict[oppSide(t,v)])} m`).join("; "));
+  }
+  // 3) Fattore k e figura vera
+  const real={};
+  if(base){
+    const k=base.len/fict[startSide];
+    steps.push(`PASSAGGIO — fattore k\nPerché possiamo farlo: conosciamo il lato vero ${startSide} = ${fmt(base.len)} m e il corrispondente lato fittizio ${startSide}' = ${fmt(fict[startSide])} m; le due figure sono simili.\nFormula base: k = lato vero / lato fittizio\nSostituzione: k = ${fmt(base.len)} / ${fmt(fict[startSide])}\nRisultato: k = ${fmt(k,8)}`);
+    for(const [s,v] of Object.entries(fict))real[s]=v*k;
+    results.push(`k = ${fmt(k,8)}`);
+  }else{
+    steps.push(`PASSAGGIO — fattore k\nPerché possiamo farlo: nessun lato vero è noto, quindi k non è determinabile: restano i lati fittizi in proporzione.\nRisultato: aggiungi un lato noto (es. BASE AB=... m) per la figura vera`);
+    Object.assign(real,fict);
+  }
+  steps.push(`PASSAGGIO — figura vera\nPerché possiamo farlo: moltiplico ogni lato fittizio per k.\nFormula base: lato vero = lato fittizio · k\nRisultato: `+
+    Object.entries(real).sort().map(([s,v])=>`${s} = ${fmt(v)} m`).join("; "));
+  for(const [s,v] of Object.entries(real).sort())results.push(`${s} = ${fmt(v)} m`);
+  // Disegno: posiziono i triangoli uno attaccato all'altro
+  const points={};
+  const place=(t)=>{
+    const [a,b,c]=t.verts;
+    if(points[a]&&points[b]&&!points[c]){
+      const A=points[a],B=points[b],d=dist(A,B),ac=real[sideName(a,c)],bc=real[sideName(b,c)];
+      const x=(ac*ac-bc*bc+d*d)/(2*d),y=Math.sqrt(Math.max(0,ac*ac-x*x));
+      const ux=(B[0]-A[0])/d,uy=(B[1]-A[1])/d;
+      // lato opposto rispetto a un vertice già piazzato collegato, se esiste
+      let sgn=1;const other=Object.entries(points).find(([n])=>n!==a&&n!==b);
+      if(other){const cross=ux*(other[1][1]-A[1])-uy*(other[1][0]-A[0]);sgn=cross>0?-1:1}
+      points[c]=[A[0]+ux*x-uy*y*sgn,A[1]+uy*x+ux*y*sgn];return true;
+    }
+    return false;
+  };
+  const t0=tris[0],[a,b,c]=t0.verts;
+  points[a]=[0,0];points[b]=[real[sideName(a,b)],0];place(t0);
+  let ch=true,g2=0;
+  while(ch&&g2++<50){ch=false;
+    for(const t of tris)for(let i=0;i<3;i++){
+      const rot={verts:[t.verts[i],t.verts[(i+1)%3],t.verts[(i+2)%3]],angs:t.angs};
+      if(place(rot))ch=true;
+    }
+  }
+  const lines=Object.keys(real).map(s=>({name:s,mode:"segment",p1:points[s[0]],p2:points[s[1]]})).filter(l=>l.p1&&l.p2);
+  return {kind:"triangulation",points,lines,circles:[],polygons:tris.map(t=>({name:t.verts.join(""),vertices:t.verts.map(v=>points[v]).filter(Boolean)})),
+    derived:[],steps,results,summary:results.slice(0,8)};
+}
+
 function solveAll(v){
   v={...v};const compStep=compensateAngles(v);
   const compResults=compStep?["α compensato = "+fmt(v.A*200/180)+" gon","β compensato = "+fmt(v.B*200/180)+" gon","γ compensato = "+fmt(v.C*200/180)+" gon"]:[];
@@ -659,7 +781,7 @@ Risolvi l'esercizio seguente. Fai TU i calcoli e TU la costruzione del disegno: 
 Rispondi SOLO con JSON valido, senza markdown, in questo formato:
 {"metodo":"nome del metodo","costruzione":["A=(0,0)","B=(120,0)","AB=segment(A,B)","S=area(A,B,C)"],"passaggi":[{"titolo":"...","perche":"perché questo calcolo è possibile con i dati utili noti","formula":"formula base","sostituzione":"sostituzione numerica","risultato":"risultato con unità"}],"risultati":["BC = 80,4043 m"],"verifica":"controllo finale"}
 Comandi di costruzione ammessi (uno per riga): Nome=(x,y); AB=segment(A,B); r=line(A,B); r=ray(A,B); c=circle(O,radius=5); M=midpoint(A,B); P=intersection(AB,CD); S=area(A,B,C,D).
-Regole: ricontrolla ogni calcolo numerico due volte (radici, seni, conversioni gon/gradi: 200 gon = 180 gradi; azimut in gon da Nord in senso orario, X=X0+d·sin(az), Y=Y0+d·cos(az)); coordinate in metri con punto decimale; angoli in gon se la traccia usa gon, altrimenti gradi; titoli dei passaggi chiari; ogni passaggio con obiettivo nel titolo, perché, formula base, sostituzione e risultato; risultati finali con 4 decimali e unità; se la somma dei tre angoli misurati non fa 180 gradi (200 gon), fai prima la compensazione ripartendo l'errore di chiusura in parti uguali sui tre angoli e usa gli angoli compensati; se un dato è insufficiente o incoerente, dillo in "verifica" e lascia costruzione vuota.
+Regole: ricontrolla ogni calcolo numerico due volte (radici, seni, conversioni gon/gradi: 200 gon = 180 gradi; azimut in gon da Nord in senso orario, X=X0+d·sin(az), Y=Y0+d·cos(az)); coordinate in metri con punto decimale; angoli in gon se la traccia usa gon, altrimenti gradi; titoli dei passaggi chiari; ogni passaggio con obiettivo nel titolo, perché, formula base, sostituzione e risultato; risultati finali con 4 decimali e unità; se la somma dei tre angoli misurati non fa 180 gradi (200 gon), fai prima la compensazione ripartendo l'errore di chiusura in parti uguali sui tre angoli e usa gli angoli compensati; se è una triangolazione: compensa gli angoli di ogni triangolo, usa la figura fittizia ipotizzando un lato (es. 1000 m), calcola i lati fittizi con i seni, trova k = lato vero / lato fittizio e moltiplica per ottenere la figura vera; se un dato è insufficiente o incoerente, dillo in "verifica" e lascia costruzione vuota.
 TRACCIA:
 ${trace||"(nessuna traccia, usa i dati)"}
 DATI CONFERMATI:
@@ -718,7 +840,11 @@ $("solve").onclick=()=>{
       }
     }
     constructionCase=null;autoResults=[];
-    if(/\b(segment|line|ray|circle|midpoint|perpendicular|intersection|area|polygon_area)\s*\(/i.test(source)||/^\s*[A-Za-z]\w*\s*=\s*\(/m.test(source)){
+    if(/triangolazione|triangolo\s+[A-Z]{3}/i.test(source)||/\b[A-Z]{3}\s*[:\-]\s*[^\n]*=/i.test(source)){
+      const c=solveTriangulation(source);
+      autoResults=[{method:"Triangolazione",cases:[c],error:""}];
+      $("filter").innerHTML="<option>Solo Triangolazione</option>";$("filter").disabled=false;
+    }else if(/\b(segment|line|ray|circle|midpoint|perpendicular|intersection|area|polygon_area)\s*\(/i.test(source)||/^\s*[A-Za-z]\w*\s*=\s*\(/m.test(source)){
       constructionCase=solveConstruction(source);
       $("filter").innerHTML="<option>Solo Intersezioni geometriche</option>";$("filter").disabled=false;
     }else{
@@ -810,6 +936,25 @@ function extractData(){$("trace").value=greekAngles($("trace").value);
     if(mm&&!pts[mm[1]])pts[mm[1]]=[mm[2],mm[3]];
   }
   const names=Object.keys(pts).sort();
+  if(/triangolazione/i.test(t)||(t.match(/triangolo\s+[A-Z]{3}/gi)||[]).length>=1||(t.match(/^\s*[A-Z]{3}\b[^\n]*\d+[.,]\d+/gim)||[]).length>=2){
+    const unit0=detectAngleUnit(t)||"gon";if(unit0)$("unit").value=unit0==="deg"?"dms":unit0;
+    const rows=[];
+    const bm=t.match(/(?:base|lato noto|lato)\s*([A-Z]{2})\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m?/i)
+          ||t.match(/^\s*([A-Z]{2})\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m\s*$/im);
+    rows.push("TRIANGOLAZIONE (angoli in "+unit0+")");
+    if(bm)rows.push(`BASE ${bm[1].toUpperCase()}=${bm[2]} m`);
+    for(const vm of t.matchAll(/(?:[Tt]riangolo\s*)?\b([A-Z]{3})\b\s*[:\-]?\s*([^\n;\/]*)/g)){
+      if(["GON","RAD"].includes(vm[1].toUpperCase()))continue;
+      const rest=vm[2];
+      const named=[...rest.matchAll(/(?:^|[\s,])([A-Zαβγ]|alfa|alpha|beta|gamma)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|grad|centesimali|rad|radianti|°)?/gi)];
+      if(named.length>=2){rows.push(`TRIANGOLO ${vm[1].toUpperCase()}: `+named.map(m=>`${m[1]}=${m[2]}${m[3]||unit0}`).join(" "));continue}
+      const nums=[...rest.matchAll(/([+-]?\d+(?:[.,]\d+)?)\s*(gon|grad|centesimali|rad|radianti|°)?/g)];
+      if(nums.length>=3)rows.push(`TRIANGOLO ${vm[1].toUpperCase()}: `+vm[1].toUpperCase().split("").map((v,i)=>`${v}=${nums[i][1]}${nums[i][2]||unit0}`).join(" "));
+    }
+    if(rows.length>1){$("data").value=rows.join("\n");
+      $("status").innerHTML='<span class="ok">Triangolazione riconosciuta (angoli in '+unit0+'): verifico e compenso ogni triangolo, poi figura fittizia, fattore k e figura vera. Controlla i valori e conferma.</span>';
+      return}
+  }
   const unit=detectAngleUnit(t);
   if(unit)$("unit").value=unit==="deg"?"dms":unit;
   const withUnit=m=>m?m[1]+(m[2]?m[2].replace(/grad|centesimali/i,"gon").replace(/radianti/i,"rad"):unit):"";
@@ -907,7 +1052,7 @@ function ocrScore(text,confidence){
 }
 
 const GEMINI_PROXY="https://toposolver.vogliosoldi10078.workers.dev";
-const GEMINI_PROMPT="Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon; scrivi SEMPRE l'unità dopo ogni angolo (gon, gradi o rad), anche nella riga DATI.";
+const GEMINI_PROMPT="Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon; scrivi SEMPRE l'unità dopo ogni angolo (gon, gradi o rad), anche nella riga DATI. Se è una triangolazione con tabella di angoli, trascrivi ogni riga come TRIANGOLO ABC: A=...gon B=...gon C=...gon e il lato noto come BASE AB=... m.";
 
 
 let heicLib=null;
