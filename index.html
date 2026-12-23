@@ -617,7 +617,7 @@ function greekAngles(t){
   const map={"α":"A","Α":"A","β":"B","Β":"B","γ":"C","Γ":"C","δ":"D","Δ":"D",
              "alfa":"A","alpha":"A","beta":"B","gamma":"C","delta":"D"};
   return t.replace(/(?:angolo\s+)?(α|Α|β|Β|γ|Γ|δ|Δ|alfa|alpha|beta|gamma|delta)\b\s*(?:=|:|di|misura|vale)?\s*(?=[+-]?\d)/gi,
-    (m,g)=>map[g.toLowerCase()]||map[g]||g);
+    (m,g)=>(map[g.toLowerCase()]||map[g]||g)+"=");
 }
 function normalizeOcr(t){t=greekAngles(t);
   return t
