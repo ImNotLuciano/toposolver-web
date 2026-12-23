@@ -952,12 +952,12 @@ $("photo").onchange=async e=>{
     const variants=["adaptive","sharp","gray"];
     let best="",bestScore=-1;
     for(let i=0;i<variants.length;i++){
-      setBusy(`Leggo la foto… lettura ${i+1} di ${variants.length}`;
+      setBusy(`Leggo la foto… lettura ${i+1} di ${variants.length}`);
       const img=await photoVariant(file,variants[i]);
       const {data}=await Tesseract.recognize(img,"ita+eng",{
         tessedit_pageseg_mode:"6",preserve_interword_spaces:"1",
         logger:msg=>{if(msg.status==="recognizing text")
-          setBusy(`Leggo la foto… lettura ${i+1} di ${variants.length} (${Math.round(msg.progress*100)}%)`}});
+          setBusy(`Leggo la foto… lettura ${i+1} di ${variants.length} (${Math.round(msg.progress*100)}%)`)}});
       const sc=ocrScore(data.text,data.confidence);
       if(sc>bestScore){bestScore=sc;best=data.text}
       if(bestScore>170)break; // lettura già ottima: non serve continuare
