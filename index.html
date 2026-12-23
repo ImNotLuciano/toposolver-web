@@ -291,12 +291,18 @@ function compensateAngles(v){
   const corr=err/3,gon=x=>fmt(x*200/180)+" gon";
   const before={A:v.A,B:v.B,C:v.C};
   v.A+=corr;v.B+=corr;v.C+=corr;
-  return `PASSAGGIO — compensazione degli angoli\nPerché possiamo farlo: la somma degli angoli misurati è ${fmt(sum)}° = ${gon(sum)}, ma in un triangolo deve fare 180° = 200 gon; l'errore di chiusura va ripartito in parti uguali sui tre angoli.\nFormula base: errore e = 180° − (α+β+γ); correzione per angolo = e/3\nSostituzione: e = 180° − ${fmt(sum)}° = ${fmt(err)}° = ${gon(err)}; correzione = ${fmt(corr)}° = ${gon(corr)} per angolo\nRisultato: α = ${fmt(before.A)}° ${corr>=0?"+":"−"} ${fmt(Math.abs(corr))}° = ${fmt(v.A)}° = ${gon(v.A)}; β = ${fmt(v.B)}° = ${gon(v.B)}; γ = ${fmt(v.C)}° = ${gon(v.C)}; somma compensata = 180° = 200 gon ✓`;
+  return `PASSAGGIO — compensazione degli angoli\nPerché possiamo farlo: la somma degli angoli misurati è ${fmt(sum)}° = ${gon(sum)}, ma in un triangolo deve fare 180° = 200 gon; l'errore di chiusura va ripartito in parti uguali sui tre angoli.\nFormula base: errore e = 180° − (α+β+γ); correzione per angolo = e/3\nSostituzione: e = 180° − ${fmt(sum)}° = ${fmt(err)}° = ${gon(err)}; correzione = ${fmt(corr)}° = ${gon(corr)} per angolo\nTabella angoli compensati (da usare in tutti i calcoli seguenti):
+α | misurato ${gon(before.A)} | correzione ${gon(corr)} | compensato ${gon(v.A)}
+β | misurato ${gon(before.B)} | correzione ${gon(corr)} | compensato ${gon(v.B)}
+γ | misurato ${gon(before.C)} | correzione ${gon(corr)} | compensato ${gon(v.C)}
+Somma compensata = 180° = 200 gon ✓
+Risultato: α compensato = ${fmt(v.A)}° = ${gon(v.A)}; β compensato = ${fmt(v.B)}° = ${gon(v.B)}; γ compensato = ${fmt(v.C)}° = ${gon(v.C)}`;
 }
 function solveAll(v){
   v={...v};const compStep=compensateAngles(v);
+  const compResults=compStep?["α compensato = "+fmt(v.A*200/180)+" gon","β compensato = "+fmt(v.B*200/180)+" gon","γ compensato = "+fmt(v.C*200/180)+" gon"]:[];
   if(v.XA!==undefined&&v.YA!==undefined&&v.XB!==undefined&&v.YB!==undefined&&v.A!==undefined&&v.B!==undefined){
-    try{const c=forwardIntersection(v);if(compStep)c.steps=[compStep,...c.steps];return [{method:"Intersezione in avanti",cases:[c],error:""}]}
+    try{const c=forwardIntersection(v);if(compStep){c.steps=[compStep,...c.steps];c.results=[...compResults,...c.results]}return [{method:"Intersezione in avanti",cases:[c],error:""}]}
     catch(e){return [{method:"Intersezione in avanti",cases:[],error:e.message}]}
   }
   const methods=["Teorema di Carnot","Teorema dei seni","Somma degli angoli","Coordinate"],by={};
@@ -325,7 +331,7 @@ function solveAll(v){
     }catch(e){}}
     if(assisted.length){carnot.cases=assisted;carnot.error=""}
   }
-  if(compStep)for(const m of methods)for(const c of by[m].cases)c.steps=[compStep,...c.steps];
+  if(compStep)for(const m of methods)for(const c of by[m].cases){c.steps=[compStep,...c.steps];c.results=[...compResults,...c.results]}
   return methods.map(m=>by[m]);
 }
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -706,7 +712,10 @@ $("solve").onclick=()=>{
       $("filter").innerHTML=ok.length?`<option>Tutti i metodi applicabili</option>`+ok.map(r=>`<option>Solo ${esc(r.method)}</option>`).join(""):"<option>Nessun metodo applicabile</option>";
       $("filter").disabled=!ok.length;
     }
-    $("status").innerHTML='<span class="ok">Risoluzione automatica completata.</span> Ora scegli cosa mostrare.';
+    const vv=(()=>{try{return parseNumeric(source)}catch(e){return{}}})();
+    if("A"in vv&&"B"in vv&&"C"in vv&&Math.abs(vv.A+vv.B+vv.C-180)>1e-9)
+      $("status").innerHTML='<span class="ok">Somma angoli '+(vv.A+vv.B+vv.C).toFixed(4).replace(".",",")+'° = '+((vv.A+vv.B+vv.C)*200/180).toFixed(4).replace(".",",")+' gon ≠ 200 gon: li ho compensati (tabella angoli compensati nello svolgimento e nei risultati) e ho calcolato con gli angoli compensati.</span>';
+    else $("status").innerHTML='<span class="ok">Risoluzione automatica completata.</span> Ora scegli cosa mostrare.';
     render();startAnimation();verifyWithGemini();
   }catch(e){
     $("summary").innerHTML="<b>ERRORE</b>\n"+esc(e.message);$("solution").innerHTML="";$("table").innerHTML="";
@@ -780,10 +789,12 @@ function extractData(){$("trace").value=greekAngles($("trace").value);
   const names=Object.keys(pts).sort();
   const angA=t.match(/\bA\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|°|rad)?/i);
   const angB=t.match(/\bB\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|°|rad)?/i);
+  const angC=t.match(/\bC\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|°|rad)/i);
   if(names.length===2&&angA&&angB){
     const [n1,n2]=names;
     $("data").value=[`X${n1}=${pts[n1][0]}`,`Y${n1}=${pts[n1][1]}`,`X${n2}=${pts[n2][0]}`,`Y${n2}=${pts[n2][1]}`,
-      `A=${angA[1]}${angA[2]||""}`,`B=${angB[1]}${angB[2]||""}`].join("\n");
+      `A=${angA[1]}${angA[2]||""}`,`B=${angB[1]}${angB[2]||""}`,
+      ...(angC?[`C=${angC[1]}${angC[2]||""}`]:[])].join("\n");
     $("status").innerHTML='<span class="ok">Coordinate di A e B e angoli α, β riconosciuti: determino le coordinate di C (intersezione in avanti, C a sinistra guardando da A verso B). Controlla i valori e conferma.</span>';
     return;
   }
