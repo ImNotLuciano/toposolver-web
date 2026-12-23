@@ -615,6 +615,13 @@ $("newExercise").onclick=()=>{$("trace").value="";$("data").value="";autoResults
 function normalizeOcr(t){
   return t
     .replace(/[−–—]/g,"-").replace(/[“”]/g,'"').replace(/[‘’]/g,"'")
+    .replace(/\b([XY])\s*[,._]?\s*[4aA]\b/g,"$1A")
+    .replace(/\b([XY])\s*[,._]?\s*[8bB]\b/g,"$1B")
+    .replace(/\b([XY])\s*[,._]?\s*[cC(]\b/g,"$1C")
+    .replace(/\b([XY])\s*[,._]?\s*[dD]\b/g,"$1D")
+    .replace(/\b([XY])\s*[,._]?\s*[eE]\b/g,"$1E")
+    .replace(/\b([XY])\s*[,._]?\s*[fF]\b/g,"$1F")
+    .replace(/\b([XY])\s*[,._]?\s*[pP]\b/g,"$1P")
     .replace(/\bX\s*[_ ]?\s*([A-Z])\b/g,"X$1").replace(/\bY\s*[_ ]?\s*([A-Z])\b/g,"Y$1")
     .replace(/([0-9])[Oo]([0-9])/g,"$10$2").replace(/([0-9])[lI|]([0-9])/g,"$11$2")
     .replace(/([0-9])\s*[.,]\s*([0-9])/g,"$1.$2")
@@ -671,7 +678,7 @@ $("photoBtn").onclick=()=>$("photo").click();
 
 async function preprocessPhoto(file){
   const bmp=await createImageBitmap(file);
-  const scale=Math.min(3,Math.max(1,2200/Math.max(bmp.width,bmp.height)));
+  const scale=Math.min(3,Math.max(1,3200/Math.max(bmp.width,bmp.height)));
   const c=document.createElement("canvas");
   c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);
   const x=c.getContext("2d",{willReadFrequently:true});
@@ -684,8 +691,8 @@ async function preprocessPhoto(file){
   const mean=sum/gray.length;
   for(let i=0,j=0;i<d.length;i+=4,j++){
     // contrasto forte + soglia morbida intorno alla media: testo nero su bianco
-    let v=(gray[j]-mean)*1.9+128;
-    v=v<110?0:v>190?255:v;
+    let v=(gray[j]-mean)*1.6+128;
+    v=v<90?0:v>205?255:v;
     d[i]=d[i+1]=d[i+2]=v;d[i+3]=255;
   }
   x.putImageData(img,0,0);
