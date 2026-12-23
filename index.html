@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1666b0">
+<title>TopoSolver Web</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Datatype:wght@400;500;700&family=Qwigley&display=swap" rel="stylesheet">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#f2f4f7;--card:#fff;--ink:#17202a;--muted:#5b6b7a;--line:#d8e0e8;--acc:#1666b0;--acc2:#0891b2}
+*{box-sizing:border-box}body{margin:0;font-family:Datatype,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:18px 22px 8px}h1{margin:0;color:#3730a3;font-size:clamp(28px,5vw,42px)}header p{color:var(--muted);margin:6px 0 0}
+main{display:grid;grid-template-columns:360px 1fr;gap:16px;padding:16px 22px 24px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 8px 24px rgba(20,40,70,.06)}
+label{font-weight:700;display:block;margin:14px 0 6px}textarea,select{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff}
+textarea{min-height:150px;resize:vertical}button{border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 14px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--acc2)}button.primary{width:100%;margin-top:14px;background:linear-gradient(90deg,#4f46e5,#0891b2);color:#fff;font-weight:800;border:0}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1}.hint{color:var(--muted);font-size:14px;line-height:1.45}
+.summary{border:2px solid var(--acc);border-radius:14px;padding:14px;background:linear-gradient(180deg,#fff,#eef6ff);white-space:pre-wrap;line-height:1.5}
+.summary b{color:var(--acc);letter-spacing:.06em}h2{margin:22px 0 8px;color:var(--acc)}pre{white-space:pre-wrap;line-height:1.55;font-family:inherit;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:8px;text-align:left}tr:hover td{background:#eef6ff}
+#drawing{width:100%;height:min(62vh,560px);min-height:360px;background:#fff;border:1px solid var(--line);border-radius:14px}
+.anim{display:flex;gap:8px;align-items:center;margin:10px 0}.anim input{flex:1}.phase{color:var(--muted);min-width:170px}
+.error{color:#b42318;font-weight:700}.ok{color:#067647;font-weight:700}
+@media(max-width:900px){main{grid-template-columns:1fr;padding:12px}header{padding:14px 14px 4px}#drawing{height:52vh;min-height:320px}.phase{min-width:0}}
+@media print{header,.controls,.anim{display:none}main{display:block}.card{box-shadow:none;border:0}}
+h1{font-family:Qwigley,cursive;font-size:3.2rem;font-weight:400;line-height:1;margin:.1em 0}
+.anim{gap:14px!important;flex-wrap:wrap}.anim .phase{background:rgba(255,255,255,.55);border:1px solid var(--line);border-radius:999px;padding:7px 12px}
+input[type=range]{-webkit-appearance:none;appearance:none;height:8px;border-radius:999px;background:linear-gradient(90deg,#06b6d4,#6366f1,#ec4899);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:44px;height:28px;border:0;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 30'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%2367e8f9'/%3E%3Cstop offset='.55' stop-color='%23818cf8'/%3E%3Cstop offset='1' stop-color='%23f472b6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M4 28a20 20 0 0 1 40 0z' fill='url(%23g)' stroke='white' stroke-width='2'/%3E%3Cg stroke='white' stroke-width='1.6'%3E%3Cpath d='M8 28h5M40 28h-5M24 9v5M12 15l4 4M36 15l-4 4'/%3E%3C/g%3E%3Cpath d='M24 28L35 16' stroke='%23f97316' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='28' r='3' fill='%23312e81' stroke='white'/%3E%3C/svg%3E") center/contain no-repeat;cursor:pointer}
+input[type=range]::-moz-range-thumb{width:44px;height:28px;border:0;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 30'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%2367e8f9'/%3E%3Cstop offset='.55' stop-color='%23818cf8'/%3E%3Cstop offset='1' stop-color='%23f472b6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M4 28a20 20 0 0 1 40 0z' fill='url(%23g)' stroke='white' stroke-width='2'/%3E%3Cpath d='M24 28L35 16' stroke='%23f97316' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='28' r='3' fill='%23312e81' stroke='white'/%3E%3C/svg%3E") center/contain no-repeat;cursor:pointer}
+</style>
+</head>
+<body>
+<header><h1>TopoSolver</h1><p>Risoluzione automatica: prima calcola, poi scegli Carnot, seni o entrambi. Un solo disegno se il risultato è lo stesso.</p></header>
+<main>
+<section class="card controls">
+<div class="row"><button id="exTriangle">Esempio triangolo</button><button id="ex58">Esempio esercizio 58</button></div>
+<label for="data">Dati</label>
+<textarea id="data" spellcheck="false"></textarea>
+<p class="hint">Triangolo: <code>AB=120; AC=85; A=42</code><br>Costruzione: punti, <code>segment</code>, <code>intersection</code>, <code>area</code>, <code>midpoint</code>, <code>circle</code>.</p>
+<label for="filter">Alla fine mostra</label>
+<select id="filter" disabled><option>Prima risolvi in automatico</option></select>
+<button class="primary" id="solve">Confermo i dati: risolvi in automatico</button>
+<div class="row" style="margin-top:10px"><button id="copy">Copia svolgimento</button><button id="download">Scarica TXT</button><button id="print">Stampa/PDF</button></div>
+<p class="hint" id="status">Funziona nel browser, senza server. Dopo la pubblicazione HTTPS può essere installata come app e usata offline.</p>
+</section>
+<section class="card">
+<div class="summary" id="summary"><b>RIASSUNTO</b>
+Inserisci i dati e premi “risolvi in automatico”.</div>
+<div class="anim"><button id="play">▶ Costruzione a fasi</button><button id="step">Step ▸</button><input id="progress" type="range" min="0" max="100" value="100"><span class="phase" id="phase">Fase: risultato completo</span></div>
+<svg id="drawing" role="img" aria-label="Disegno topografico"></svg>
+<div id="solution"></div>
+<h2>Tabella risultati</h2>
+<table><thead><tr><th>Grandezza</th><th>Risultato</th></tr></thead><tbody id="table"></tbody></table>
+</section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const S={BC:"A",AC:"B",AB:"C"};
+const sin=x=>Math.sin(x*Math.PI/180), cos=x=>Math.cos(x*Math.PI/180);
+const acos=x=>Math.acos(Math.max(-1,Math.min(1,x)))*180/Math.PI;
+const fmt=(x,p=4)=>Number(x).toFixed(p).replace(".",",");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function dms(x){let s=Math.round(Math.abs(x)*3600)%(360*3600);return `${x<0&&s?"-":""}${Math.floor(s/3600)}° ${String(Math.floor(s%3600/60)).padStart(2,"0")}' ${String(s%60).padStart(2,"0")}"`}
+function parseNumeric(text){
+  const out={}, re=/\b(AB|AC|BC|XA|YA|XB|YB|Az|d|A|B|C)\s*=\s*(-?\d+(?:[.,]\d+)?)/g; let m;
+  while((m=re.exec(text))) out[m[1]]=parseFloat(m[2].replace(",","."));
+  if(!Object.keys(out).length) throw new Error("Nessun dato riconosciuto. Esempio: AB=120; AC=85; A=42");
+  return out;
+}
+function triangleCase(d,steps){
+  const c=d.AB,b=d.AC;
+  return {values:{...d},steps,results:[...Object.keys(S).map(k=>`${k} = ${fmt(d[k])} m`),...["A","B","C"].map(k=>`${k} = ${dms(d[k])}`),`Area = ${fmt(c*b*sin(d.A)/2)} m²`],
+    points:{A:[0,0],B:[c,0],C:[b*cos(d.A),b*sin(d.A)]},lines:[],circles:[],polygons:[],derived:[]};
+}
+function solveMethod(v,method){
+  if(method==="Coordinate"){
+    if(!("XA" in v&&"YA" in v)) throw new Error("Servono XA e YA.");
+    let X,Y,steps,results;
+    if("d" in v&&"Az" in v){X=v.XA+v.d*sin(v.Az);Y=v.YA+v.d*cos(v.Az);
+      steps=[`XB = XA + d·sen(Az) = ${fmt(v.XA)} + ${fmt(v.d)}·sen(${dms(v.Az)}) = ${fmt(X)} m`,`YB = YA + d·cos(Az) = ${fmt(v.YA)} + ${fmt(v.d)}·cos(${dms(v.Az)}) = ${fmt(Y)} m`];
+      results=[`XB = ${fmt(X)} m`,`YB = ${fmt(Y)} m`];
+    }else if("XB" in v&&"YB" in v){X=v.XB;Y=v.YB;const dx=X-v.XA,dy=Y-v.YA,d=Math.hypot(dx,dy);
+      if(!d)throw new Error("A e B coincidono.");const az=(Math.atan2(dx,dy)*180/Math.PI+360)%360;
+      steps=[`ΔX = ${fmt(dx)} m; ΔY = ${fmt(dy)} m`,`d = √(ΔX²+ΔY²) = ${fmt(d)} m`,`Az(AB) = ${dms(az)}`];
+      results=[`d = ${fmt(d)} m`,`Az(AB) = ${dms(az)}`];
+    }else throw new Error("Con XA e YA servono d e Az, oppure XB e YB.");
+    return [{steps,results,points:{A:[v.XA,v.YA],B:[X,Y]},lines:[],circles:[],polygons:[],derived:[]}];
+  }
+  const g={}; for(const k of ["AB","AC","BC","A","B","C"]) if(k in v)g[k]=v[k];
+  const sides=Object.keys(S).filter(k=>k in g), ang=["A","B","C"].filter(k=>k in g);
+  if(method==="Somma degli angoli"){
+    if(ang.length!==2)throw new Error("Servono esattamente due angoli noti.");
+    const k=["A","B","C"].find(x=>!ang.includes(x)),t=180-g[ang[0]]-g[ang[1]];
+    if(t<=0)throw new Error("La somma dei due angoli deve essere minore di 180°.");
+    return [{steps:[`${k} = 180° − ${dms(g[ang[0]])} − ${dms(g[ang[1]])} = ${dms(t)}`],results:[`${k} = ${dms(t)}`],points:{},lines:[],circles:[],polygons:[],derived:[]}];
+  }
+  if(Object.keys(g).length!==3||!sides.length)throw new Error("Servono esattamente tre dati, con almeno un lato.");
+  let cases=[];
+  if(method==="Teorema di Carnot"){
+    const d={...g},st=[];
+    if(sides.length===2){
+      const u=Object.keys(S).find(k=>!sides.includes(k)),K=S[u],[p,q]=sides;
+      if(ang.length!==1||ang[0]!==K)throw new Error(`Carnot diretto richiede l'angolo compreso ${K}.`);
+      d[u]=Math.sqrt(d[p]**2+d[q]**2-2*d[p]*d[q]*cos(d[K]));
+      st.push(`${u}² = ${p}² + ${q}² − 2·${p}·${q}·cos ${K}\n${u} = ${fmt(d[u])} m`);
+    }else if(sides.length!==3)throw new Error("Carnot richiede due lati e angolo compreso, oppure tre lati.");
+    const a=Object.keys(S).map(k=>d[k]); if(2*Math.max(...a)>=a.reduce((x,y)=>x+y,0))throw new Error("I tre lati non formano un triangolo.");
+    for(const [s,K] of Object.entries(S)) if(!(K in d)){
+      const [p,q]=Object.keys(S).filter(k=>k!==s),c=(d[p]**2+d[q]**2-d[s]**2)/(2*d[p]*d[q]);d[K]=acos(c);
+      st.push(`cos ${K} = (${p}² + ${q}² − ${s}²) / (2·${p}·${q}) = ${fmt(c,6)}\n${K} = ${dms(d[K])}`);
+    }
+    cases=[triangleCase(d,st)];
+  }else if(method==="Teorema dei seni"){
+    const pair=sides.find(s=>ang.includes(S[s]));
+    if(!pair&&ang.length!==2)throw new Error("I seni richiedono un lato con il suo angolo opposto, o due angoli.");
+    let starts=[[{...g},[]]];
+    if(ang.length===1){
+      const o=sides.find(s=>s!==pair),K=S[o],P=S[pair],x=g[o]*sin(g[P])/g[pair];
+      if(x>1+1e-12)throw new Error("Nessun triangolo possibile.");
+      const r=Math.asin(Math.min(1,x))*180/Math.PI;
+      starts=[...new Set([r,180-r])].filter(t=>t+g[P]<180-1e-9).sort((a,b)=>a-b)
+        .map(t=>[{...g,[K]:t},[`sen ${K} = ${o}·sen ${P} / ${pair} = ${fmt(x,6)}\n${K} = ${dms(t)}`]]);
+    }
+    for(let [d,st] of starts){
+      const K=["A","B","C"].find(k=>!(k in d)),h=["A","B","C"].filter(k=>k in d);
+      d[K]=180-d[h[0]]-d[h[1]]; if(d[K]<=0)throw new Error("La somma degli angoli supera 180°.");
+      st.push(`${K} = 180° − ${dms(d[h[0]])} − ${dms(d[h[1]])} = ${dms(d[K])}`);
+      const p=Object.keys(S).find(s=>s in d);
+      for(const [s,A] of Object.entries(S)) if(!(s in d)){
+        d[s]=d[p]*sin(d[A])/sin(d[S[p]]);
+        st.push(`${s} = ${p}·sen ${A} / sen ${S[p]} = ${fmt(d[s])} m`);
+      }
+      cases.push(triangleCase(d,st));
+    }
+    if(!cases.length)throw new Error("Nessun triangolo possibile.");
+  }else throw new Error("Metodo non disponibile.");
+  return cases;
+}
+function solveAll(v){
+  const methods=["Teorema di Carnot","Teorema dei seni","Somma degli angoli","Coordinate"],by={};
+  for(const method of methods){try{by[method]={method,cases:solveMethod(v,method),error:""}}catch(e){by[method]={method,cases:[],error:e.message}}}
+  const original={};for(const k of ["AB","AC","BC","A","B","C"])if(k in v)original[k]=v[k];
+  const carnot=by["Teorema di Carnot"],seni=by["Teorema dei seni"];
+  const consistent=c=>Object.entries(original).every(([k,val])=>k in c.values&&Math.abs(c.values[k]-val)<=1e-6*Math.max(1,Math.abs(val)));
+  if(carnot.cases.length&&!seni.cases.length&&Object.keys(original).length){
+    const values=carnot.cases[0].values,pair=Object.keys(S).find(s=>S[s] in original)||"BC";
+    const other=Object.keys(S).find(s=>s!==pair&&s in original);
+    if(other){try{
+      const cases=solveMethod({[pair]:values[pair],[S[pair]]:values[S[pair]],[other]:original[other]},"Teorema dei seni").filter(consistent);
+      const derived=[];if(!(pair in original))derived.push(`${pair} = ${fmt(values[pair])} m`);
+      if(!(S[pair] in original))derived.push(`${S[pair]} = ${dms(values[S[pair]])}`);
+      cases.forEach(c=>c.steps=[`Dato preliminare ricavato con Carnot: ${derived.join("; ")}. Ora la coppia ${pair}/${S[pair]} permette di applicare il teorema dei seni.`,...c.steps]);
+      if(cases.length){seni.cases=cases;seni.error=""}
+    }catch(e){}}
+  }
+  if(seni.cases.length&&!carnot.cases.length&&Object.keys(original).length){
+    const assisted=[];
+    for(const sc of seni.cases){try{
+      const cases=solveMethod(Object.fromEntries(Object.keys(S).map(s=>[s,sc.values[s]])),"Teorema di Carnot").filter(consistent);
+      const derived=Object.keys(S).filter(s=>!(s in original));
+      cases.forEach(c=>c.steps=[`Dato preliminare ricavato con i seni: ${derived.map(s=>`${s} = ${fmt(sc.values[s])} m`).join("; ")}. Ora i tre lati permettono di applicare Carnot.`,...c.steps]);
+      assisted.push(...cases);
+    }catch(e){}}
+    if(assisted.length){carnot.cases=assisted;carnot.error=""}
+  }
+  return methods.map(m=>by[m]);
+}
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const pt=p=>`(${fmt(p[0])}; ${fmt(p[1])})`;
+function pointArg(s,points){s=s.trim();if(points[s])return points[s];
+  const m=s.match(/^\(?\s*(-?\d+(?:[.,]\d+)?)\s*[,;]\s*(-?\d+(?:[.,]\d+)?)\s*\)?$/);
+  if(m)return[parseFloat(m[1].replace(",",".")),parseFloat(m[2].replace(",","."))];
+  throw new Error(`Punto '${s}' non definito.`)}
+function lineParam(line,p){const dx=line.p2[0]-line.p1[0],dy=line.p2[1]-line.p1[1];
+  return Math.abs(dx)>Math.abs(dy)?(p[0]-line.p1[0])/dx:(p[1]-line.p1[1])/dy}
+function inRange(line,t){return line.mode==="segment"?t>=-1e-9&&t<=1+1e-9:line.mode==="ray"?t>=-1e-9:true}
+function intersectLines(a,b){
+  const [x1,y1]=a.p1,[x2,y2]=a.p2,[x3,y3]=b.p1,[x4,y4]=b.p2,steps=[];
+  let p;
+  if(Math.abs(y2-y1)>1e-12&&Math.abs(y4-y3)>1e-12){
+    const omega=(x2-x1)/(y2-y1),phi=(x4-x3)/(y4-y3);
+    if(Math.abs(omega-phi)<1e-12)throw new Error("Allineamenti paralleli o coincidenti.");
+    const yp=y1+((x3-x1)-phi*(y3-y1))/(omega-phi),xp=x1+omega*(yp-y1);p=[xp,yp];
+    steps.push(`Metodo del libro: Ω = tg(${a.name}) = (X2−X1)/(Y2−Y1) = ${fmt(omega,6)}`,
+      `Φ = tg(${b.name}) = (X4−X3)/(Y4−Y3) = ${fmt(phi,6)}`,
+      `Yp = Y1 + [(X3−X1) − Φ·(Y3−Y1)]/(Ω−Φ) = ${fmt(yp)} m`,
+      `Xp = X1 + Ω·(Yp−Y1) = ${fmt(xp)} m`);
+  }else{
+    const den=(x2-x1)*(y4-y3)-(y2-y1)*(x4-x3);
+    if(Math.abs(den)<1e-12)throw new Error("Allineamenti paralleli o coincidenti.");
+    const t=((x3-x1)*(y4-y3)-(y3-y1)*(x4-x3))/den;p=[x1+t*(x2-x1),y1+t*(y2-y1)];
+    steps.push("Caso particolare ΔY=0: intersezione calcolata senza dividere per zero.");
+  }
+  const t=lineParam(a,p),u=lineParam(b,p);
+  if(!inRange(a,t)||!inRange(b,u))throw new Error("L'intersezione cade fuori dal segmento/semiretta.");
+  steps.push(`Verifica: parametri ${fmt(t)} su ${a.name} e ${fmt(u)} su ${b.name}.`);
+  return {point:p,steps};
+}
+function polygonSelfIntersects(v){
+  const orient=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+  for(let i=0;i<v.length;i++)for(let j=i+1;j<v.length;j++){
+    if(Math.abs(i-j)<=1||(i===0&&j===v.length-1))continue;
+    const a=v[i],b=v[(i+1)%v.length],c=v[j],d=v[(j+1)%v.length];
+    if(orient(a,b,c)*orient(a,b,d)<0&&orient(c,d,a)*orient(c,d,b)<0)return true;
+  }return false;
+}
+function solveConstruction(source){
+  const points={},lines={},circles={},scalars={},units={},steps=[],objectives=[],warnings=[],polygons=[],derived=[];
+  const commands=source.split(/\n|;/).map(x=>x.split("#")[0].trim()).filter(Boolean);
+  for(const cmd of commands){
+    let m;
+    if(m=cmd.match(/^([A-Za-z]\w*)\s*=\s*\(\s*(-?\d+(?:[.,]\d+)?)\s*[,;]\s*(-?\d+(?:[.,]\d+)?)\s*\)$/)){
+      points[m[1]]=[parseFloat(m[2].replace(",",".")),parseFloat(m[3].replace(",","."))];
+      steps.push(`DATO INIZIALE: ${m[1]} = ${pt(points[m[1]])} m`);continue;
+    }
+    if(m=cmd.match(/^([A-Za-z]\w*)\s*=\s*midpoint\(([^,]+),([^)]+)\)$/i)){
+      const a=pointArg(m[2],points),b=pointArg(m[3],points);
+      points[m[1]]=[(a[0]+b[0])/2,(a[1]+b[1])/2];derived.push(m[1]);
+      objectives.push(`Determinare ${m[1]} come punto medio`);
+      steps.push(`PUNTO MEDIO ${m[1]}`,`Obiettivo: determinare ${m[1]} come punto medio.`,`Formula: Xm=(X1+X2)/2; Ym=(Y1+Y2)/2`,`Esito: ${m[1]} = ${pt(points[m[1]])} m`);continue;
+    }
+    if(m=cmd.match(/^([A-Za-z]\w*)\s*=\s*(line|segment|ray)\(([^,]+),([^)]+)\)$/i)){
+      const a=pointArg(m[3],points),b=pointArg(m[4],points);
+      if(dist(a,b)<1e-12)throw new Error("Servono due punti distinti.");
+      lines[m[1]]={name:m[1],mode:m[2].toLowerCase(),p1:a,p2:b};
+      steps.push(`DEFINIZIONE ${m[2].toUpperCase()} ${m[1]}: ${m[3].trim()} → ${m[4].trim()}`);continue;
+    }
+    if(m=cmd.match(/^([A-Za-z]\w*)\s*=\s*circle\((.*)\)$/i)){
+      const args=m[2].split(",").map(x=>x.trim());let center,radius;
+      if(args.length===2&&/^radius=/i.test(args[1])){center=pointArg(args[0],points);radius=parseFloat(args[1].split("=")[1].replace(",","."));if(!Number.isFinite(radius))throw new Error("Raggio non valido: usa circle(O, radius=5).")}
+      else if(args.length===3){
+        const [a,b,c]=args.map(x=>pointArg(x,points)),d=2*(a[0]*(b[1]-c[1])+b[0]*(c[1]-a[1])+c[0]*(a[1]-b[1]));
+        if(Math.abs(d)<1e-12)throw new Error("Punti allineati: circonferenza non definita.");
+        const ux=((a[0]**2+a[1]**2)*(b[1]-c[1])+(b[0]**2+b[1]**2)*(c[1]-a[1])+(c[0]**2+c[1]**2)*(a[1]-b[1]))/d;
+        const uy=((a[0]**2+a[1]**2)*(c[0]-b[0])+(b[0]**2+b[1]**2)*(a[0]-c[0])+(c[0]**2+c[1]**2)*(b[0]-a[0]))/d;
+        center=[ux,uy];radius=dist(center,a);
+      }else throw new Error("Usa circle(O, radius=5) oppure circle(A,B,C).");
+      if(radius<=0)throw new Error("Il raggio deve essere positivo.");
+      circles[m[1]]={name:m[1],center,radius};
+      objectives.push(`Determinare la circonferenza ${m[1]}`);
+      steps.push(`CIRCONFERENZA ${m[1]}: centro ${pt(center)} m; r = ${fmt(radius)} m`);continue;
+    }
+    if(m=cmd.match(/^([A-Za-z]\w*)\s*=\s*(?:area|polygon_area)\((.*)\)$/i)){
+      const labels=m[2].split(",").map(x=>x.trim()).filter(Boolean);
+      if(labels.length<3)throw new Error("Per l'area servono almeno tre vertici.");
+      const vertices=labels.map(x=>pointArg(x,points));
+      const terms=vertices.map((p,i)=>{const q=vertices[(i+1)%vertices.length];return p[0]*q[1]-q[0]*p[1]});
+      const signed=terms.reduce((a,b)=>a+b,0),area=Math.abs(signed)/2,self=polygonSelfIntersects(vertices);
+      if(area<=1e-12)throw new Error(self?"Ordine vertici auto-intersecante: area netta nulla.":"I vertici non racchiudono un'area.");
+      const sides=vertices.map((p,i)=>dist(p,vertices[(i+1)%vertices.length])),perimeter=sides.reduce((a,b)=>a+b,0);
+      let scalarName=m[1];if(scalarName in scalars){let i=2;while(`${scalarName}${i}` in scalars)i++;scalarName=`${scalarName}${i}`}
+      scalars[scalarName]=area;units[scalarName]="m²";
+      let perimeterName="Perimetro";if(perimeterName in scalars){perimeterName=`Perimetro ${labels.join("")}`;let i=2;while(perimeterName in scalars)perimeterName=`Perimetro ${labels.join("")} ${i++}`}
+      scalars[perimeterName]=perimeter;units[perimeterName]="m";
+      polygons.push({name:m[1],labels,vertices});
+      objectives.push(`Calcolare l'area ${m[1]} del poligono ${labels.join("")}`);
+      if(self)warnings.push("Ordine dei vertici auto-intersecante: area di Gauss netta, controlla i vertici consecutivi.");
+      steps.push(`AREA ${m[1]} DEL POLIGONO ${labels.join("")}`,
+        `Obiettivo: calcolare ${m[1]} con vertici in ordine ${labels.join("-")}.`,
+        `Formula di Gauss: ${m[1]} = ½·|Σ(Xi·Yi+1 − Xi+1·Yi)|`,
+        ...terms.map((t,i)=>`Sostituzione ${labels[i]}→${labels[(i+1)%labels.length]}: ${fmt(t)}`),
+        `Esito: ${m[1]} = ½·|${fmt(signed)}| = ${fmt(area)} m²`,
+        `Lati: ${sides.map((s,i)=>`${labels[i]}${labels[(i+1)%labels.length]}=${fmt(s)} m`).join("; ")}`,
+        `Perimetro = ${fmt(perimeter)} m`,
+        `Verifica: ${self?"⚠ poligono auto-intersecante":"nessuna auto-intersezione; ordine coerente"}.`);
+      const existing=new Set(Object.values(lines).flatMap(l=>[JSON.stringify([l.p1,l.p2]),JSON.stringify([l.p2,l.p1])]));
+      vertices.forEach((p,i)=>{const q=vertices[(i+1)%vertices.length];
+        if(!existing.has(JSON.stringify([p,q])))lines[`__area_${m[1]}_${i}`]={name:`__area_${m[1]}_${i}`,mode:"segment",p1:p,p2:q};});
+      continue;
+    }
+    if(m=cmd.match(/^([A-Za-z]\w*)\s*=\s*intersection\(([^,]+),([^,)]+)(?:,\s*(upper|lower|first|second))?\)$/i)){
+      const name=m[1],left=m[2].trim(),right=m[3].trim(),choice=(m[4]||"").toLowerCase();let candidates=[],extra=[];
+      if(lines[left]&&lines[right]){const r=intersectLines(lines[left],lines[right]);candidates=[r.point];extra=r.steps}
+      else if((lines[left]&&circles[right])||(lines[right]&&circles[left])){
+        const line=lines[left]||lines[right],circle=circles[right]||circles[left];
+        const dx=line.p2[0]-line.p1[0],dy=line.p2[1]-line.p1[1],fx=line.p1[0]-circle.center[0],fy=line.p1[1]-circle.center[1];
+        const a=dx*dx+dy*dy,b=2*(fx*dx+fy*dy),c=fx*fx+fy*fy-circle.radius**2,disc=b*b-4*a*c;
+        if(disc<-1e-9)throw new Error("Nessuna intersezione reale.");
+        candidates=[...new Set([(-b-Math.sqrt(Math.max(0,disc)))/(2*a),(-b+Math.sqrt(Math.max(0,disc)))/(2*a)])]
+          .filter(t=>inRange(line,t)).map(t=>[line.p1[0]+t*dx,line.p1[1]+t*dy]);
+        extra=[`Formula: A·t²+B·t+C=0; Δ = ${fmt(disc)}`];
+      }else if(circles[left]&&circles[right]){
+        const a=circles[left],b=circles[right],d=dist(a.center,b.center);
+        if(d<1e-12&&Math.abs(a.radius-b.radius)<1e-12)throw new Error("Circonferenze coincidenti: infiniti punti.");
+        if(d<1e-12)throw new Error("Circonferenze concentriche con raggi diversi: nessuna intersezione.");
+        if(d>a.radius+b.radius||d<Math.abs(a.radius-b.radius))throw new Error("Nessuna intersezione reale.");
+        const along=(a.radius**2-b.radius**2+d**2)/(2*d),h=Math.sqrt(Math.max(0,a.radius**2-along**2));
+        const xm=a.center[0]+along*(b.center[0]-a.center[0])/d,ym=a.center[1]+along*(b.center[1]-a.center[1])/d;
+        const rx=-(b.center[1]-a.center[1])*(h/d),ry=-(b.center[0]-a.center[0])*(h/d);
+        candidates=h<1e-12?[[xm,ym]]:[[xm+rx,ym-ry],[xm-rx,ym+ry]];
+        extra=[`Formula: a=(r1²−r2²+d²)/(2d) = ${fmt(along)}; h = ${fmt(h)}`];
+      }else throw new Error("Intersezione non valida: indica oggetti già definiti.");
+      if(!candidates.length)throw new Error("Nessuna intersezione reale.");
+      if(candidates.length>1&&!choice){
+        candidates.forEach((p,i)=>{points[`${name}${i+1}`]=p;derived.push(`${name}${i+1}`)});
+        steps.push(`INTERSEZIONE ${name}: ${left} ∩ ${right}`,...extra,
+          `Due punti possibili: scegli upper, lower, first o second per assegnare ${name}.`);
+      }else{
+        if(choice==="upper")candidates.sort((a,b)=>b[1]-a[1]);
+        if(choice==="lower")candidates.sort((a,b)=>a[1]-b[1]);
+        if(choice==="second")candidates.reverse();
+        if(choice==="first")candidates=[...candidates];
+        points[name]=candidates[0];derived.push(name);
+        objectives.push(`Determinare ${name} come intersezione di ${left} ∩ ${right}`);
+        steps.push(`INTERSEZIONE ${name}: ${left} ∩ ${right}`,
+          `Obiettivo: determinare ${name} come intersezione di ${left} ∩ ${right}.`,...extra,
+          `Esito: ${name} = ${pt(points[name])} m`);
+      }
+      continue;
+    }
+    throw new Error(`Comando non riconosciuto: ${cmd}`);
+  }
+  const results=[...Object.entries(points).map(([n,p])=>`${n} = ${pt(p)} m`),
+    ...Object.entries(scalars).map(([n,v])=>`${n} = ${fmt(v)} ${units[n]}`)];
+  const summary=["Metodo: Intersezioni geometriche","Obiettivi:",
+    ...objectives.map((o,i)=>`${i+1}. ${o}`),"Risultati chiave:",
+    ...derived.filter(n=>points[n]).map(n=>`• ${n} = ${pt(points[n])} m`),
+    ...Object.entries(scalars).map(([n,v])=>`• ${n} = ${fmt(v)} ${units[n]}`),
+    ...(warnings.length?["Avvisi:",...warnings.map(w=>"⚠ "+w)]:[])];
+  return {summary,steps,results,points,lines:Object.values(lines),circles:Object.values(circles),polygons,derived};
+}
+
+let autoResults=[],constructionCase=null,progress=1,highlight=null,timer=null,plain="";
+const phaseText=p=>p>=1?"Fase: risultato completo":p<.25?"Fase 1/5: vertici":p<.55?"Fase 2/5: perimetro e segmenti":p<.78?"Fase 3/5: diagonali e costruzioni":p<.92?"Fase 4/5: punto di intersezione":"Fase 5/5: area e verifica";
+const stage=(p,a,b)=>Math.max(0,Math.min(1,(p-a)/(b-a)));
+function selectedResults(){
+  const ok=autoResults.filter(r=>r.cases.length),choice=$("filter").value;
+  return choice.startsWith("Solo ")?ok.filter(r=>r.method===choice.slice(5)):ok;
+}
+function drawingCases(){
+  if(constructionCase)return[constructionCase];
+  const out=[],seen=new Set();
+  for(const r of selectedResults())for(const c of r.cases){
+    if(!Object.keys(c.points||{}).length)continue;
+    const sig=JSON.stringify(Object.entries(c.points).sort().map(([n,p])=>[n,+p[0].toFixed(4),+p[1].toFixed(4)]));
+    if(!seen.has(sig)){seen.add(sig);out.push(c)}
+  }return out;
+}
+function render(){
+  const sol=$("solution"),tbody=$("table");tbody.innerHTML="";
+  if(constructionCase){
+    $("summary").innerHTML="<b>RIASSUNTO</b>\n"+esc(constructionCase.summary.join("\n"));
+    sol.innerHTML=`<h2>Svolgimento dettagliato</h2><pre>${esc(constructionCase.steps.join("\n"))}</pre>`;
+    plain=["=== RIASSUNTO ===",...constructionCase.summary,"","=== SVOLGIMENTO ===",...constructionCase.steps,"","=== RISULTATI ===",...constructionCase.results].join("\n");
+    constructionCase.results.forEach(r=>addRow(r));
+  }else{
+    const selected=selectedResults(),ok=autoResults.filter(r=>r.cases.length),bad=autoResults.filter(r=>!r.cases.length);
+    const summary=["Risoluzione automatica completata",
+      "Metodi applicabili: "+(ok.map(r=>r.method).join(", ")||"nessuno"),
+      "Vista selezionata: "+$("filter").value,
+      ...(bad.length?["Non applicabili: "+bad.map(r=>`${r.method} (${r.error})`).join("; ")]:[])];
+    $("summary").innerHTML="<b>RIASSUNTO</b>\n"+esc(summary.join("\n"));
+    let html="",text=["=== RIASSUNTO ===",...summary,"","=== DATI ===",$("data").value];
+    for(const r of selected){
+      html+=`<h2>${esc(r.method)}</h2>`;text.push("",`=== ${r.method.toUpperCase()} ===`);
+      r.cases.forEach((c,i)=>{
+        if(r.cases.length>1)html+=`<h3>Soluzione ${i+1} di ${r.cases.length}</h3>`;
+        html+=`<pre>${esc(c.steps.join("\n"))}</pre>`;
+        text.push(...c.steps,"","=== RISULTATI ===",...c.results);
+        c.results.forEach(x=>addRow(x,selected.length>1?` (${r.method})`:r.cases.length>1?` (sol. ${i+1})`:""));
+      });
+    }
+    sol.innerHTML=html;plain=text.join("\n");
+  }
+  draw();
+}
+function addRow(result,suffix=""){
+  const i=result.lastIndexOf(" = "),name=i>=0?result.slice(0,i):result,val=i>=0?result.slice(i+3):"";
+  const tr=document.createElement("tr");tr.innerHTML=`<td>${esc(name+suffix)}</td><td>${esc(val)}</td>`;
+  tr.onmouseenter=()=>{highlight=name;draw()};tr.onmouseleave=()=>{highlight=null;draw()};
+  $("table").appendChild(tr);
+}
+function draw(){
+  const svg=$("drawing"),cases=drawingCases();
+  $("phase").textContent=phaseText(progress);$("progress").value=Math.round(progress*100);
+  if(!cases.length){svg.innerHTML=`<text x="50%" y="50%" text-anchor="middle" fill="#5b6b7a">Nessun disegno geometrico disponibile</text>`;return}
+  const W=svg.clientWidth||900,H=svg.clientHeight||520;svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  let html="";
+  cases.forEach((c,ci)=>{
+    const x0=ci*W/cases.length,w=W/cases.length,pts=Object.values(c.points),bounds=[...pts];
+    (c.lines||[]).forEach(l=>bounds.push(l.p1,l.p2));
+    (c.circles||[]).forEach(o=>bounds.push([o.center[0]-o.radius,o.center[1]-o.radius],[o.center[0]+o.radius,o.center[1]+o.radius]));
+    let minX=Math.min(...bounds.map(p=>p[0])),maxX=Math.max(...bounds.map(p=>p[0])),
+        minY=Math.min(...bounds.map(p=>p[1])),maxY=Math.max(...bounds.map(p=>p[1]));
+    const pad=Math.max(maxX-minX,maxY-minY,1)*.14;minX-=pad;maxX+=pad;minY-=pad;maxY+=pad;
+    const scale=Math.min((w-70)/(maxX-minX),(H-90)/(maxY-minY));
+    const ox=x0+(w-(maxX-minX)*scale)/2,oy=(H-(maxY-minY)*scale)/2;
+    const X=p=>ox+(p[0]-minX)*scale,Y=p=>H-oy-(p[1]-minY)*scale;
+    html+=`<text x="${x0+w/2}" y="28" text-anchor="middle" font-weight="700" fill="#17202a">${esc(cases.length>1?"Soluzione "+(ci+1):"Disegno topografico")}</text>`;
+    for(let i=0;i<=5;i++){
+      const gx=minX+(maxX-minX)*i/5,gy=minY+(maxY-minY)*i/5;
+      html+=`<line x1="${X([gx,0])}" y1="${Y([0,minY])}" x2="${X([gx,0])}" y2="${Y([0,maxY])}" stroke="#e3eaf1"/><line x1="${X([minX,0])}" y1="${Y([0,gy])}" x2="${X([maxX,0])}" y2="${Y([0,gy])}" stroke="#e3eaf1"/>`;
+      html+=`<text x="${X([gx,0])}" y="${H-12}" text-anchor="middle" font-size="11" fill="#5b6b7a">${fmt(gx,0)}</text><text x="${x0+8}" y="${Y([0,gy])+4}" font-size="11" fill="#5b6b7a">${fmt(gy,0)}</text>`;
+    }
+    if(minX<0&&maxX>0)html+=`<line x1="${X([0,0])}" y1="${Y([0,minY])}" x2="${X([0,0])}" y2="${Y([0,maxY])}" stroke="#8aa0b4"/>`;
+    if(minY<0&&maxY>0)html+=`<line x1="${X([minX,0])}" y1="${Y([0,0])}" x2="${X([maxX,0])}" y2="${Y([0,0])}" stroke="#8aa0b4"/>`;
+    for(const poly of c.polygons||[]){
+      const fill=stage(progress,.82,1),alpha=highlight===poly.name||highlight==="Perimetro"?.32:.2*fill;
+      if(alpha>0)html+=`<polygon points="${poly.vertices.map(p=>`${X(p)},${Y(p)}`).join(" ")}" fill="#1666b0" fill-opacity="${alpha}" stroke="#1666b0" stroke-width="2"/>`;
+    }
+    const derived=new Set(c.derived||[]),initial=Object.keys(c.points).filter(n=>!derived.has(n));
+    const visible=new Set();
+    initial.forEach((n,i)=>{if(progress>=1||stage(progress,0,.25)*Math.max(1,initial.length)>i)visible.add(n)});
+    [...derived].forEach((n,i)=>{if(progress>=1||stage(progress,.78,.92)*Math.max(1,derived.size)>i)visible.add(n)});
+    const lineStage=stage(progress,.25,.78);
+    if(c.lines&&c.lines.length){
+      c.lines.forEach((l,i)=>{
+        const local=Math.max(0,Math.min(1,lineStage*c.lines.length-i));if(local<=0)return;
+        const end=[l.p1[0]+(l.p2[0]-l.p1[0])*local,l.p1[1]+(l.p2[1]-l.p1[1])*local];
+        html+=`<line x1="${X(l.p1)}" y1="${Y(l.p1)}" x2="${X(end)}" y2="${Y(end)}" stroke="${highlight===l.name?"#1666b0":"#b47722"}" stroke-width="${highlight===l.name?4:2}" stroke-dasharray="${l.mode==="segment"?"5 4":l.mode==="ray"?"8 5":"2 4"}" stroke-linecap="round"/>`;
+      });
+    }else if(pts.length>=2){
+      const edges=pts.length>=3?pts.length:1;
+      for(let i=0;i<edges;i++){
+        const local=Math.max(0,Math.min(1,lineStage*edges-i));if(local<=0)continue;
+        const a=pts[i],b=pts[(i+1)%pts.length],end=[a[0]+(b[0]-a[0])*local,a[1]+(b[1]-a[1])*local];
+        html+=`<line x1="${X(a)}" y1="${Y(a)}" x2="${X(end)}" y2="${Y(end)}" stroke="#17202a" stroke-width="2.4" stroke-linecap="round"/>`;
+      }
+    }
+    for(const o of c.circles||[]){
+      const local=stage(progress,.45,.82);if(local<=0)continue;
+      html+=`<circle cx="${X(o.center)}" cy="${Y(o.center)}" r="${o.radius*scale}" fill="none" stroke="#b47722" stroke-width="2" stroke-dasharray="7 5" opacity="${local}"/>`;
+    }
+    for(const [name,p] of Object.entries(c.points)){
+      if(!visible.has(name))continue;
+      if(derived.has(name)||highlight===name)
+        html+=`<circle cx="${X(p)}" cy="${Y(p)}" r="${highlight===name?18:14}" fill="none" stroke="#1666b0" stroke-width="2.4"/><circle cx="${X(p)}" cy="${Y(p)}" r="24" fill="none" stroke="#1666b0" opacity=".4"/>`;
+      html+=`<circle cx="${X(p)}" cy="${Y(p)}" r="${highlight===name?7:5}" fill="#1666b0" stroke="#fff" stroke-width="1.5"><title>${esc(name)} = ${esc(pt(p))} m</title></circle>`;
+      const label=progress>=1?name:`${name} (${fmt(p[0],2)}; ${fmt(p[1],2)})`;
+      html+=`<text x="${X(p)+9}" y="${Y(p)-9}" font-weight="700" fill="#17202a">${esc(label)}</text>`;
+    }
+  });
+  svg.innerHTML=html;
+}
+function setProgress(v){progress=Math.max(0,Math.min(1,v));if(progress>=1){clearInterval(timer);timer=null;$("play").textContent="▶ Costruzione a fasi"}draw()}
+function startAnimation(){setProgress(0);$("play").textContent="⏸ Pausa";clearInterval(timer);timer=setInterval(()=>setProgress(progress+.008),40)}
+$("solve").onclick=()=>{
+  try{
+    const source=$("data").value;
+    constructionCase=null;autoResults=[];
+    if(/\b(segment|line|ray|circle|midpoint|perpendicular|intersection|area|polygon_area)\s*\(/i.test(source)||/^\s*[A-Za-z]\w*\s*=\s*\(/m.test(source)){
+      constructionCase=solveConstruction(source);
+      $("filter").innerHTML="<option>Solo Intersezioni geometriche</option>";$("filter").disabled=false;
+    }else{
+      autoResults=solveAll(parseNumeric(source));
+      const ok=autoResults.filter(r=>r.cases.length);
+      $("filter").innerHTML=ok.length?`<option>Tutti i metodi applicabili</option>`+ok.map(r=>`<option>Solo ${esc(r.method)}</option>`).join(""):"<option>Nessun metodo applicabile</option>";
+      $("filter").disabled=!ok.length;
+    }
+    $("status").innerHTML='<span class="ok">Risoluzione automatica completata.</span> Ora scegli cosa mostrare.';
+    render();startAnimation();
+  }catch(e){
+    $("summary").innerHTML="<b>ERRORE</b>\n"+esc(e.message);$("solution").innerHTML="";$("table").innerHTML="";
+    $("status").innerHTML='<span class="error">'+esc(e.message)+'</span>';draw();
+  }
+};
+$("filter").onchange=()=>{progress=1;render()};
+$("play").onclick=()=>{if(timer){clearInterval(timer);timer=null;$("play").textContent="▶ Riprendi costruzione"}else startAnimation()};
+$("step").onclick=()=>{clearInterval(timer);timer=null;const b=[0,.25,.55,.78,.92,1];setProgress(b.find(x=>x>progress+.001)??1)};
+$("progress").oninput=e=>{clearInterval(timer);timer=null;setProgress(e.target.value/100)};
+$("exTriangle").onclick=()=>{$("data").value="AB=120; AC=85; A=42";$("solve").click()};
+$("ex58").onclick=()=>{$("data").value=`A=(330.56,429.80)
+B=(-298.35,269.70)
+C=(-390.68,-411.75)
+D=(762.37,-288.75)
+AB=segment(A,B)
+BC=segment(B,C)
+CD=segment(C,D)
+DA=segment(D,A)
+AC=segment(A,C)
+BD=segment(B,D)
+P=intersection(AC,BD)
+S=area(A,B,C,D)`;$("solve").click()};
+$("copy").onclick=async()=>{await navigator.clipboard.writeText(plain);$("status").textContent="Svolgimento copiato."};
+$("download").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([plain],{type:"text/plain"}));a.download="TopoSolver_svolgimento.txt";a.click();URL.revokeObjectURL(a.href)};
+$("print").onclick=()=>window.print();
+window.onresize=draw;
+$("data").value="AB=120; AC=85; A=42";
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
+draw();
+
+</script>
+</body>
+</html>
