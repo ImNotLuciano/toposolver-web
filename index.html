@@ -280,9 +280,20 @@ function forwardIntersection(v){
       `(AB) = ${gon(azAB)}`,`(AC) = ${gon(azAC)}`,`γ = ${gon(gamma)}`],
     steps,summary:[`C = (${fmt(C[0])}; ${fmt(C[1])}) m`,`AB = ${fmt(AB)} m`,`AC = ${fmt(AC)} m`,`BC = ${fmt(BC)} m`]};
 }
+
+function compensateAngles(v){
+  if(!("A"in v&&"B"in v&&"C"in v))return null;
+  const sum=v.A+v.B+v.C,err=180-sum;
+  if(Math.abs(err)<1e-9||Math.abs(err)>10)return null;
+  const corr=err/3,gon=x=>fmt(x*200/180)+" gon";
+  const before={A:v.A,B:v.B,C:v.C};
+  v.A+=corr;v.B+=corr;v.C+=corr;
+  return `PASSAGGIO — compensazione degli angoli\nPerché possiamo farlo: la somma degli angoli misurati è ${fmt(sum)}° = ${gon(sum)}, ma in un triangolo deve fare 180° = 200 gon; l'errore di chiusura va ripartito in parti uguali sui tre angoli.\nFormula base: errore e = 180° − (α+β+γ); correzione per angolo = e/3\nSostituzione: e = 180° − ${fmt(sum)}° = ${fmt(err)}° = ${gon(err)}; correzione = ${fmt(corr)}° = ${gon(corr)} per angolo\nRisultato: α = ${fmt(before.A)}° ${corr>=0?"+":"−"} ${fmt(Math.abs(corr))}° = ${fmt(v.A)}° = ${gon(v.A)}; β = ${fmt(v.B)}° = ${gon(v.B)}; γ = ${fmt(v.C)}° = ${gon(v.C)}; somma compensata = 180° = 200 gon ✓`;
+}
 function solveAll(v){
+  v={...v};const compStep=compensateAngles(v);
   if(v.XA!==undefined&&v.YA!==undefined&&v.XB!==undefined&&v.YB!==undefined&&v.A!==undefined&&v.B!==undefined){
-    try{return [{method:"Intersezione in avanti",cases:[forwardIntersection(v)],error:""}]}
+    try{const c=forwardIntersection(v);if(compStep)c.steps=[compStep,...c.steps];return [{method:"Intersezione in avanti",cases:[c],error:""}]}
     catch(e){return [{method:"Intersezione in avanti",cases:[],error:e.message}]}
   }
   const methods=["Teorema di Carnot","Teorema dei seni","Somma degli angoli","Coordinate"],by={};
@@ -311,6 +322,7 @@ function solveAll(v){
     }catch(e){}}
     if(assisted.length){carnot.cases=assisted;carnot.error=""}
   }
+  if(compStep)for(const m of methods)for(const c of by[m].cases)c.steps=[compStep,...c.steps];
   return methods.map(m=>by[m]);
 }
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -623,7 +635,7 @@ Risolvi l'esercizio seguente. Fai TU i calcoli e TU la costruzione del disegno: 
 Rispondi SOLO con JSON valido, senza markdown, in questo formato:
 {"metodo":"nome del metodo","costruzione":["A=(0,0)","B=(120,0)","AB=segment(A,B)","S=area(A,B,C)"],"passaggi":[{"titolo":"...","perche":"perché questo calcolo è possibile con i dati utili noti","formula":"formula base","sostituzione":"sostituzione numerica","risultato":"risultato con unità"}],"risultati":["BC = 80,4043 m"],"verifica":"controllo finale"}
 Comandi di costruzione ammessi (uno per riga): Nome=(x,y); AB=segment(A,B); r=line(A,B); r=ray(A,B); c=circle(O,radius=5); M=midpoint(A,B); P=intersection(AB,CD); S=area(A,B,C,D).
-Regole: ricontrolla ogni calcolo numerico due volte (radici, seni, conversioni gon/gradi: 200 gon = 180 gradi; azimut in gon da Nord in senso orario, X=X0+d·sin(az), Y=Y0+d·cos(az)); coordinate in metri con punto decimale; angoli in gon se la traccia usa gon, altrimenti gradi; titoli dei passaggi chiari; ogni passaggio con obiettivo nel titolo, perché, formula base, sostituzione e risultato; risultati finali con 4 decimali e unità; se un dato è insufficiente o incoerente, dillo in "verifica" e lascia costruzione vuota.
+Regole: ricontrolla ogni calcolo numerico due volte (radici, seni, conversioni gon/gradi: 200 gon = 180 gradi; azimut in gon da Nord in senso orario, X=X0+d·sin(az), Y=Y0+d·cos(az)); coordinate in metri con punto decimale; angoli in gon se la traccia usa gon, altrimenti gradi; titoli dei passaggi chiari; ogni passaggio con obiettivo nel titolo, perché, formula base, sostituzione e risultato; risultati finali con 4 decimali e unità; se la somma dei tre angoli misurati non fa 180 gradi (200 gon), fai prima la compensazione ripartendo l'errore di chiusura in parti uguali sui tre angoli e usa gli angoli compensati; se un dato è insufficiente o incoerente, dillo in "verifica" e lascia costruzione vuota.
 TRACCIA:
 ${trace||"(nessuna traccia, usa i dati)"}
 DATI CONFERMATI:
@@ -690,7 +702,8 @@ $("solve").onclick=()=>{
     if(!/\b(segment|line|ray|circle|midpoint|perpendicular|intersection|area|polygon_area)\s*\(/i.test(source)&&!/^\s*[A-Za-z]\w*\s*=\s*\(/m.test(source)){
       const v0=(()=>{try{return parseNumeric(source)}catch(e){return{}}})();
       const names=["A","B","C","D","E","F"].filter(n=>("X"+n)in v0&&("Y"+n)in v0);
-      if(names.length>=2){
+      const forward=("XA"in v0&&"YA"in v0&&"XB"in v0&&"YB"in v0&&"A"in v0&&"B"in v0);
+      if(names.length>=2&&!forward){
         source=names.map(n=>`${n}=(${v0["X"+n]},${v0["Y"+n]})`).join("\n")+"\n"+
           names.map((n,i)=>`${n}${names[(i+1)%names.length]}=segment(${n},${names[(i+1)%names.length]})`).join("\n")+
           (names.length===4?`\nAC=segment(${names[0]},${names[2]})\nBD=segment(${names[1]},${names[3]})\nP=intersection(AC,BD)`:"")+
