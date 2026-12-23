@@ -888,6 +888,27 @@ function ocrScore(text,confidence){
 const GEMINI_PROXY="https://toposolver.vogliosoldi10078.workers.dev";
 const GEMINI_PROMPT="Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon.";
 
+
+let heicLib=null;
+async function ensureHeic(file){
+  const isHeic=/heic|heif/i.test(file.type||"")||/\.(heic|heif)$/i.test(file.name||"");
+  if(!isHeic)return file;
+  setBusy("Foto HEIC riconosciuta: la converto in JPG…");
+  try{
+    if(!window.heic2any){
+      if(!heicLib)heicLib=new Promise((res,rej)=>{const s=document.createElement("script");
+        s.src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js";
+        s.onload=res;s.onerror=()=>rej(new Error("libreria HEIC non caricata"));document.head.appendChild(s)});
+      await heicLib;
+    }
+    let blob=await window.heic2any({blob:file,toType:"image/jpeg",quality:0.92});
+    if(Array.isArray(blob))blob=blob[0];
+    return new File([blob],(file.name||"foto").replace(/\.(heic|heif)$/i,".jpg"),{type:"image/jpeg"});
+  }catch(e){
+    setBusy("Conversione HEIC non riuscita: mando la foto originale a Gemini…");
+    return file;
+  }
+}
 function setBusy(text){$("status").innerHTML='<span class="spinner" aria-hidden="true"></span>'+esc(text)}
 async function loadBitmap(file){
   try{return await createImageBitmap(file)}catch(e){}
@@ -928,10 +949,12 @@ async function geminiReadPhoto(file){
   return text;
 }
 $("photo").onchange=async e=>{
-  const file=e.target.files[0];if(!file)return;
+  let file=e.target.files[0];if(!file)return;
   $("photoBtn").disabled=true;$("photoBtn").textContent="⏳ Lettura foto in corso…";
   setBusy("Traduco la foto in testo con Gemini…");
   try{
+    file=await ensureHeic(file);
+    setBusy("Traduco la foto in testo con Gemini…");
     // 0) Gemini API: lettura precisa di pedici, segni e angoli greci
     try{
       const gtext=await geminiReadPhoto(file);
