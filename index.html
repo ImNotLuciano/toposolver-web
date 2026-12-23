@@ -1026,16 +1026,24 @@ $("tbSave").onclick=()=>$("png").click();
 
 function mathLine(line){
   let h=esc(line);
+  // LaTeX di Gemini: \frac{a}{b}, \sqrt{a}, \cdot, \sen
+  h=h.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g,'<span class="frac"><span class="num">$1</span><span class="den">$2</span></span>');
+  h=h.replace(/\\sqrt\{([^{}]*)\}/g,'<span class="sqrt">√<span class="rad">$1</span></span>');
+  h=h.replace(/\\cdot/g,'·').replace(/\\sen/g,'sen').replace(/\\cos/g,'cos').replace(/\\tan/g,'tg').replace(/\$/g,'');
   // Radici con vincolo che si allunga sopra tutto il radicando
   h=h.replace(/√\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g,'<span class="sqrt">√<span class="rad">$1</span></span>');
   h=h.replace(/√([\d.,]+)/g,'<span class="sqrt">√<span class="rad">$1</span></span>');
-  // Frazioni: (numeratore) / (denominatore)
-  h=h.replace(/\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*\/\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g,
-    '<span class="frac"><span class="num">$1</span><span class="den">$2</span></span>');
-  // Frazioni semplici: AB/sen(C), 120,0000·sen(...) / sen(...), ... / 2
-  h=h.replace(/([A-Za-z]{1,3}|[\d.,]+(?:·sen\([^()]*\))?)\s*\/\s*(sen\([^()]*\)|[\d.,]+)/g,
-    '<span class="frac"><span class="num">$1</span><span class="den">$2</span></span>');
   h=h.replace(/\^2|²/g,'<sup>2</sup>');
+  // Frazioni vere al posto di "/": numeratore e denominatore sono termini
+  // (parentesi, sen/cos/tg(...), numeri, nomi, prodotti con ·)
+  const term=String.raw`(?:\([^()]*(?:\([^()]*\)[^()]*)*\)|(?:sen|cos|tg|tan|arcsen|arccos|arctg)\s*(?:\([^()]*\)|[A-Za-zα-ωΑ-Ω°\d.,]+)|[A-Za-zα-ωΑ-Ω]{1,4}(?:<sup>2</sup>)?|[\d.,]+°?)`;
+  const chain=term+String.raw`(?:\s*·\s*`+term+String.raw`)*`;
+  const fracRe=new RegExp(String.raw`(?<![A-Za-z0-9])(${chain})\s*(?:\/|÷)\s*(${chain})(?![A-Za-z0-9])`,'g');
+  for(let i=0;i<4;i++){
+    const before=h;
+    h=h.replace(fracRe,'<span class="frac"><span class="num">$1</span><span class="den">$2</span></span>');
+    if(h===before)break;
+  }
   return h;
 }
 function typesetSteps(steps){
