@@ -35,6 +35,12 @@ input[type=range]{-webkit-appearance:none;appearance:none;height:8px;border-radi
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:46px;height:30px;border:0;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 30'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%2367e8f9'/%3E%3Cstop offset='.55' stop-color='%23818cf8'/%3E%3Cstop offset='1' stop-color='%23f472b6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M4 28a20 20 0 0 1 40 0z' fill='url(%23g)' stroke='white' stroke-width='2'/%3E%3Cg stroke='white' stroke-width='1.6'%3E%3Cpath d='M8 28h5M40 28h-5M24 9v5M12 15l4 4M36 15l-4 4'/%3E%3C/g%3E%3Cpath d='M24 28L35 16' stroke='%23f97316' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='28' r='3' fill='%23312e81' stroke='white'/%3E%3C/svg%3E") center/contain no-repeat;cursor:pointer}
 input[type=range]::-moz-range-thumb{width:46px;height:30px;border:0;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 30'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%2367e8f9'/%3E%3Cstop offset='.55' stop-color='%23818cf8'/%3E%3Cstop offset='1' stop-color='%23f472b6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M4 28a20 20 0 0 1 40 0z' fill='url(%23g)' stroke='white' stroke-width='2'/%3E%3Cpath d='M24 28L35 16' stroke='%23f97316' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='28' r='3' fill='%23312e81' stroke='white'/%3E%3C/svg%3E") center/contain no-repeat;cursor:pointer}
 .tabs{display:flex;gap:10px;margin:14px 0 0}.toolbar{display:flex;gap:6px;align-items:center;background:var(--glass);border:1px solid var(--line);border-radius:16px 16px 0 0;padding:7px 10px}.toolbar button{border:0;background:transparent;box-shadow:none;font-size:20px;padding:4px 8px}.drawingWrap{margin-top:14px}.drawingWrap #drawing{border-radius:0 0 20px 20px}.tabs button.active{background:linear-gradient(90deg,#4f46e5,#0891b2);color:#fff}
+.steps{background:var(--glass2);border:1px solid var(--line);border-radius:16px;padding:16px 18px;line-height:1.75;overflow-x:auto}
+.steps .phaseTitle{font-weight:900;color:var(--acc);margin:16px 0 4px;font-size:1.05em}.steps .phaseTitle:first-child{margin-top:0}
+.steps .why{color:var(--muted);font-style:italic}.steps .lbl{font-weight:900}
+.frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 .18em;line-height:1.25}
+.frac .num{border-bottom:1.6px solid currentColor;padding:0 .35em}.frac .den{padding:0 .35em}
+.sqrt{white-space:nowrap}.sqrt .rad{border-top:1.6px solid currentColor;padding:0 .18em}
 .error{color:#dc2626;font-weight:800}.ok{color:#059669;font-weight:800}
 @media(max-width:900px){main{grid-template-columns:1fr;padding:10px}#drawing{height:54vh;min-height:330px}.phase{min-width:0}.bar{justify-content:flex-start}}
 @media print{.controls,.bar,.opts,.anim,.tabs{display:none}main{display:block}.card{box-shadow:none;border:0}}
@@ -104,7 +110,7 @@ function parseNumeric(text){
 }
 function triangleCase(d,steps){
   const c=d.AB,b=d.AC;
-  steps=[...steps,`VERIFICA FINALE\nSomma angoli: A + B + C = ${dms(d.A)} + ${dms(d.B)} + ${dms(d.C)} = ${dms(d.A+d.B+d.C)}\nPerimetro: AB + AC + BC = ${fmt(d.AB)} + ${fmt(d.AC)} + ${fmt(d.BC)} = ${fmt(d.AB+d.AC+d.BC)} m\nArea — Formula base: S = (AB·AC·sen(A)) / 2\nSostituzione: S = (${fmt(d.AB)}·${fmt(d.AC)}·sen(${dms(d.A)})) / 2\nRisultato: S = ${fmt(c*b*sin(d.A)/2)} m²`];
+  steps=[...steps,`VERIFICA FINALE\nPerché la facciamo: controlliamo che angoli, perimetro e area siano coerenti con i dati e con i lati appena calcolati.\nSomma angoli: A + B + C = ${dms(d.A)} + ${dms(d.B)} + ${dms(d.C)} = ${dms(d.A+d.B+d.C)}\nPerimetro: AB + AC + BC = ${fmt(d.AB)} + ${fmt(d.AC)} + ${fmt(d.BC)} = ${fmt(d.AB+d.AC+d.BC)} m\nArea — Formula base: S = (AB·AC·sen(A)) / 2\nSostituzione: S = (${fmt(d.AB)}·${fmt(d.AC)}·sen(${dms(d.A)})) / 2\nRisultato: S = ${fmt(c*b*sin(d.A)/2)} m²`];
   return {values:{...d},steps,results:[...Object.keys(S).map(k=>`${k} = ${fmt(d[k])} m`),...["A","B","C"].map(k=>`${k} = ${dms(d[k])}`),`Area = ${fmt(c*b*sin(d.A)/2)} m²`],
     points:{A:[0,0],B:[c,0],C:[b*cos(d.A),b*sin(d.A)]},lines:[],circles:[],polygons:[],derived:[]};
 }
@@ -128,7 +134,7 @@ function solveMethod(v,method){
     if(ang.length!==2)throw new Error("Servono esattamente due angoli noti.");
     const k=["A","B","C"].find(x=>!ang.includes(x)),t=180-g[ang[0]]-g[ang[1]];
     if(t<=0)throw new Error("La somma dei due angoli deve essere minore di 180°.");
-    return [{steps:[`PASSAGGIO — angolo ${k} con la somma degli angoli interni\nFormula base: ${k} = 180° − ${ang[0]} − ${ang[1]}\nSostituzione: ${k} = 180° − ${dms(g[ang[0]])} − ${dms(g[ang[1]])}\nRisultato: ${k} = ${dms(t)}`],results:[`${k} = ${dms(t)}`],points:{},lines:[],circles:[],polygons:[],derived:[]}];
+    return [{steps:[`PASSAGGIO — angolo ${k} con la somma degli angoli interni\nPerché possiamo farlo: conosciamo ${ang[0]} e ${ang[1]} e la somma degli angoli interni è 180°.\nFormula base: ${k} = 180° − ${ang[0]} − ${ang[1]}\nSostituzione: ${k} = 180° − ${dms(g[ang[0]])} − ${dms(g[ang[1]])}\nRisultato: ${k} = ${dms(t)}`],results:[`${k} = ${dms(t)}`],points:{},lines:[],circles:[],polygons:[],derived:[]}];
   }
   if(Object.keys(g).length!==3||!sides.length)throw new Error("Servono esattamente tre dati, con almeno un lato.");
   let cases=[];
@@ -139,12 +145,12 @@ function solveMethod(v,method){
       if(ang.length!==1||ang[0]!==K)throw new Error(`Carnot diretto richiede l'angolo compreso ${K}.`);
       d[u]=Math.sqrt(d[p]**2+d[q]**2-2*d[p]*d[q]*cos(d[K]));
       const radicand=d[p]**2+d[q]**2-2*d[p]*d[q]*cos(d[K]);
-      st.push(`PASSAGGIO — lato ${u} con il Teorema di Carnot\nObiettivo: calcolare ${u}, opposto all'angolo ${K}.\nFormula base: ${u}² = ${p}² + ${q}² − 2·${p}·${q}·cos(${K})\nSostituzione: ${u}² = ${fmt(d[p])}² + ${fmt(d[q])}² − 2·${fmt(d[p])}·${fmt(d[q])}·cos(${dms(d[K])})\nCalcolo: ${u}² = ${fmt(radicand)} m²\nRisultato: ${u} = √${fmt(radicand)} = ${fmt(d[u])} m`);
+      st.push(`PASSAGGIO — lato ${u} con il Teorema di Carnot\nObiettivo: calcolare ${u}, opposto all'angolo ${K}.\nPerché possiamo farlo: conosciamo i due lati ${p} e ${q} e l'angolo ${K} compreso tra essi, quindi il Teorema di Carnot collega direttamente questi tre dati al lato opposto.\nFormula base: ${u}² = ${p}² + ${q}² − 2·${p}·${q}·cos(${K})\nSostituzione: ${u}² = ${fmt(d[p])}² + ${fmt(d[q])}² − 2·${fmt(d[p])}·${fmt(d[q])}·cos(${dms(d[K])})\nCalcolo: ${u}² = ${fmt(radicand)} m²\nRisultato: ${u} = √${fmt(radicand)} = ${fmt(d[u])} m`);
     }else if(sides.length!==3)throw new Error("Carnot richiede due lati e angolo compreso, oppure tre lati.");
     const a=Object.keys(S).map(k=>d[k]); if(2*Math.max(...a)>=a.reduce((x,y)=>x+y,0))throw new Error("I tre lati non formano un triangolo.");
     for(const [s,K] of Object.entries(S)) if(!(K in d)){
       const [p,q]=Object.keys(S).filter(k=>k!==s),c=(d[p]**2+d[q]**2-d[s]**2)/(2*d[p]*d[q]);d[K]=acos(c);
-      st.push(`PASSAGGIO — angolo ${K} con il Teorema di Carnot\nObiettivo: calcolare ${K}, opposto al lato ${s}.\nFormula base: cos(${K}) = (${p}² + ${q}² − ${s}²) / (2·${p}·${q})\nSostituzione: cos(${K}) = (${fmt(d[p])}² + ${fmt(d[q])}² − ${fmt(d[s])}²) / (2·${fmt(d[p])}·${fmt(d[q])})\nCalcolo: cos(${K}) = ${fmt(c,6)}\nRisultato: ${K} = arccos(${fmt(c,6)}) = ${dms(d[K])}`);
+      st.push(`PASSAGGIO — angolo ${K} con il Teorema di Carnot\nObiettivo: calcolare ${K}, opposto al lato ${s}.\nPerché possiamo farlo: ora conosciamo tutti e tre i lati ${p}, ${q} e ${s}; con la formula inversa di Carnot ricaviamo il coseno dell'angolo opposto a ${s}.\nFormula base: cos(${K}) = (${p}² + ${q}² − ${s}²) / (2·${p}·${q})\nSostituzione: cos(${K}) = (${fmt(d[p])}² + ${fmt(d[q])}² − ${fmt(d[s])}²) / (2·${fmt(d[p])}·${fmt(d[q])})\nCalcolo: cos(${K}) = ${fmt(c,6)}\nRisultato: ${K} = arccos(${fmt(c,6)}) = ${dms(d[K])}`);
     }
     cases=[triangleCase(d,st)];
   }else if(method==="Teorema dei seni"){
@@ -156,16 +162,16 @@ function solveMethod(v,method){
       if(x>1+1e-12)throw new Error("Nessun triangolo possibile.");
       const r=Math.asin(Math.min(1,x))*180/Math.PI;
       starts=[...new Set([r,180-r])].filter(t=>t+g[P]<180-1e-9).sort((a,b)=>a-b)
-        .map(t=>[{...g,[K]:t},[`PASSAGGIO — angolo ${K} con il Teorema dei seni\nObiettivo: calcolare ${K}, opposto al lato ${o}.\nFormula base: ${o}/sen(${K}) = ${pair}/sen(${P})  ⇒  sen(${K}) = ${o}·sen(${P}) / ${pair}\nSostituzione: sen(${K}) = ${fmt(g[o])}·sen(${dms(g[P])}) / ${fmt(g[pair])}\nCalcolo: sen(${K}) = ${fmt(x,6)}\nRisultato: ${K} = arcsen(${fmt(x,6)}) = ${dms(t)}`]]);
+        .map(t=>[{...g,[K]:t},[`PASSAGGIO — angolo ${K} con il Teorema dei seni\nObiettivo: calcolare ${K}, opposto al lato ${o}.\nPerché possiamo farlo: conosciamo la coppia lato-angolo opposto ${pair}/${P} e anche il lato ${o}; il Teorema dei seni mantiene uguale il rapporto tra ogni lato e il seno del suo angolo opposto.\nFormula base: ${o}/sen(${K}) = ${pair}/sen(${P})  ⇒  sen(${K}) = ${o}·sen(${P}) / ${pair}\nSostituzione: sen(${K}) = ${fmt(g[o])}·sen(${dms(g[P])}) / ${fmt(g[pair])}\nCalcolo: sen(${K}) = ${fmt(x,6)}\nRisultato: ${K} = arcsen(${fmt(x,6)}) = ${dms(t)}`]]);
     }
     for(let [d,st] of starts){
       const K=["A","B","C"].find(k=>!(k in d)),h=["A","B","C"].filter(k=>k in d);
       d[K]=180-d[h[0]]-d[h[1]]; if(d[K]<=0)throw new Error("La somma degli angoli supera 180°.");
-      st.push(`PASSAGGIO — angolo ${K} con la somma degli angoli interni\nObiettivo: calcolare l'angolo mancante ${K}.\nFormula base: ${K} = 180° − ${h[0]} − ${h[1]}\nSostituzione: ${K} = 180° − ${dms(d[h[0]])} − ${dms(d[h[1]])}\nRisultato: ${K} = ${dms(d[K])}`);
+      st.push(`PASSAGGIO — angolo ${K} con la somma degli angoli interni\nObiettivo: calcolare l'angolo mancante ${K}.\nPerché possiamo farlo: conosciamo già ${h[0]} e ${h[1]} e la somma degli angoli interni di un triangolo è sempre 180°.\nFormula base: ${K} = 180° − ${h[0]} − ${h[1]}\nSostituzione: ${K} = 180° − ${dms(d[h[0]])} − ${dms(d[h[1]])}\nRisultato: ${K} = ${dms(d[K])}`);
       const p=Object.keys(S).find(s=>s in d);
       for(const [s,A] of Object.entries(S)) if(!(s in d)){
         d[s]=d[p]*sin(d[A])/sin(d[S[p]]);
-        st.push(`PASSAGGIO — lato ${s} con il Teorema dei seni\nObiettivo: calcolare ${s}, opposto all'angolo ${A}.\nFormula base: ${s}/sen(${A}) = ${p}/sen(${S[p]})  ⇒  ${s} = ${p}·sen(${A}) / sen(${S[p]})\nSostituzione: ${s} = ${fmt(d[p])}·sen(${dms(d[A])}) / sen(${dms(d[S[p]])})\nRisultato: ${s} = ${fmt(d[s])} m`);
+        st.push(`PASSAGGIO — lato ${s} con il Teorema dei seni\nObiettivo: calcolare ${s}, opposto all'angolo ${A}.\nPerché possiamo farlo: conosciamo il lato ${p} con il suo angolo opposto ${S[p]} e conosciamo anche ${A}; il rapporto costante del Teorema dei seni ci dà ${s}.\nFormula base: ${s}/sen(${A}) = ${p}/sen(${S[p]})  ⇒  ${s} = ${p}·sen(${A}) / sen(${S[p]})\nSostituzione: ${s} = ${fmt(d[p])}·sen(${dms(d[A])}) / sen(${dms(d[S[p]])})\nRisultato: ${s} = ${fmt(d[s])} m`);
       }
       cases.push(triangleCase(d,st));
     }
@@ -377,7 +383,7 @@ function render(){
   const sol=$("solution"),tbody=$("table");tbody.innerHTML="";
   if(constructionCase){
     $("summary").innerHTML="<b>RIASSUNTO</b>\n"+esc(constructionCase.summary.join("\n"));
-    sol.innerHTML=`<h2>Svolgimento dettagliato</h2><pre>${esc(constructionCase.steps.join("\n"))}</pre>`;
+    sol.innerHTML=`<h2>Svolgimento dettagliato</h2><div class="steps">${typesetSteps(constructionCase.steps)}</div>`;
     plain=["=== RIASSUNTO ===",...constructionCase.summary,"","=== SVOLGIMENTO ===",...constructionCase.steps,"","=== RISULTATI ===",...constructionCase.results].join("\n");
     constructionCase.results.forEach(r=>addRow(r));
   }else{
@@ -392,7 +398,7 @@ function render(){
       html+=`<h2>${esc(r.method)}</h2>`;text.push("",`=== ${r.method.toUpperCase()} ===`);
       r.cases.forEach((c,i)=>{
         if(r.cases.length>1)html+=`<h3>Soluzione ${i+1} di ${r.cases.length}</h3>`;
-        html+=`<pre>${esc(c.steps.join("\n"))}</pre>`;
+        html+=`<div class="steps">${typesetSteps(c.steps)}</div>`;
         text.push(...c.steps,"","=== RISULTATI ===",...c.results);
         c.results.forEach(x=>addRow(x,selected.length>1?` (${r.method})`:r.cases.length>1?` (sol. ${i+1})`:""));
       });
@@ -592,6 +598,31 @@ $("tbForward").onclick=()=>$("step").click();
 $("tbZoomIn").onclick=()=>{zoom=Math.min(3,zoom*1.25);draw()};
 $("tbZoomOut").onclick=()=>{zoom=Math.max(.4,zoom/1.25);draw()};
 $("tbSave").onclick=()=>$("png").click();
+
+function mathLine(line){
+  let h=esc(line);
+  // Radici con vincolo che si allunga sopra tutto il radicando
+  h=h.replace(/√\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g,'<span class="sqrt">√<span class="rad">$1</span></span>');
+  h=h.replace(/√([\d.,]+)/g,'<span class="sqrt">√<span class="rad">$1</span></span>');
+  // Frazioni: (numeratore) / (denominatore)
+  h=h.replace(/\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*\/\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g,
+    '<span class="frac"><span class="num">$1</span><span class="den">$2</span></span>');
+  // Frazioni semplici: AB/sen(C), 120,0000·sen(...) / sen(...), ... / 2
+  h=h.replace(/([A-Za-z]{1,3}|[\d.,]+(?:·sen\([^()]*\))?)\s*\/\s*(sen\([^()]*\)|[\d.,]+)/g,
+    '<span class="frac"><span class="num">$1</span><span class="den">$2</span></span>');
+  h=h.replace(/\^2|²/g,'<sup>2</sup>');
+  return h;
+}
+function typesetSteps(steps){
+  return steps.flatMap(st=>st.split("\n")).map(line=>{
+    line=line.trim();if(!line)return "";
+    if(/^(PASSAGGIO|VERIFICA|INTERSEZIONE|AREA|COSTRUZIONE)/.test(line))
+      return `<div class="phaseTitle"><strong>${mathLine(line)}</strong></div>`;
+    const m=line.match(/^(Obiettivo|Perché[^:]*|Formula base|Sostituzione|Calcolo|Risultato|Esito|Dato preliminare[^:]*):\s*(.*)$/);
+    if(m)return `<div class="${m[1].startsWith("Perché")?"why":""}"><strong class="lbl">${esc(m[1])}:</strong> ${mathLine(m[2])}</div>`;
+    return `<div>${mathLine(line)}</div>`;
+  }).join("");
+}
 
 </script>
 </body>
