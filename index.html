@@ -130,11 +130,19 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 function dms(x){const u=document.getElementById("unit")?.value||"dms";
  if(u==="deg")return fmt(x)+"°"; if(u==="gon")return fmt(((x*10/9)%400+400)%400)+" gon"; if(u==="rad")return fmt(x*Math.PI/180,6)+" rad";
  let s=Math.round(Math.abs(x)*3600)%(360*3600);return `${x<0&&s?"-":""}${Math.floor(s/3600)}° ${String(Math.floor(s%3600/60)).padStart(2,"0")}' ${String(s%60).padStart(2,"0")}"`}
+
+function detectAngleUnit(t){
+  const s=String(t).toLowerCase();
+  if(/\b(gon|centesimal\w*|grad)\b/.test(s))return "gon";
+  if(/\b(rad|radiant\w*)\b/.test(s))return "rad";
+  if(/°|sessagesimal\w*|\bgradi\b/.test(s))return "deg";
+  return "";
+}
 function parseNumeric(text){text=greekAngles(text);
   text=text.replace(/\b(AB|AC|BC|XA|YA|XB|YB|Az|d|A|B|C)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*°\s*(\d+(?:[.,]\d+)?)?\s*['′]?\s*(\d+(?:[.,]\d+)?)?\s*["″]?/g,
     (all,k,d,mi,se)=>`${k}=${(d.startsWith("-")?-1:1)*(Math.abs(parseFloat(d.replace(",",".")))+parseFloat((mi||"0").replace(",","."))/60+parseFloat((se||"0").replace(",","."))/3600)}`);
-  text=text.replace(/\b(A|B|C|Az)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*gon/gi,(a,k,v)=>`${k}=${parseFloat(v.replace(",","."))*0.9}`);
-  text=text.replace(/\b(A|B|C|Az)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*rad/gi,(a,k,v)=>`${k}=${parseFloat(v.replace(",","."))*180/Math.PI}`);
+  text=text.replace(/\b(A|B|C|Az)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:gon|grad|centesimali)\b/gi,(a,k,v)=>`${k}=${parseFloat(v.replace(",","."))*0.9}`);
+  text=text.replace(/\b(A|B|C|Az)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:rad|radianti)\b/gi,(a,k,v)=>`${k}=${parseFloat(v.replace(",","."))*180/Math.PI}`);
   const out={}, re=/\b(AB|AC|BC|XA|YA|XB|YB|Az|d|A|B|C)\s*=\s*([+-]?\d+(?:[.,]\d+)?)/g; let m;
   const natural=[
     [/\blato\s+(AB|AC|BC)\b[^0-9-]{0,20}(-?\d+(?:[.,]\d+)?)/gi,(k,v)=>out[k]=parseFloat(v.replace(",","."))],
@@ -802,15 +810,18 @@ function extractData(){$("trace").value=greekAngles($("trace").value);
     if(mm&&!pts[mm[1]])pts[mm[1]]=[mm[2],mm[3]];
   }
   const names=Object.keys(pts).sort();
-  const angA=t.match(/\bA\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|°|rad)?/i);
-  const angB=t.match(/\bB\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|°|rad)?/i);
-  const angC=t.match(/\bC\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|°|rad)/i);
+  const unit=detectAngleUnit(t);
+  if(unit)$("unit").value=unit==="deg"?"dms":unit;
+  const withUnit=m=>m?m[1]+(m[2]?m[2].replace(/grad|centesimali/i,"gon").replace(/radianti/i,"rad"):unit):"";
+  const angA=t.match(/\bA\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|grad|centesimali|°|rad|radianti)?/i);
+  const angB=t.match(/\bB\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|grad|centesimali|°|rad|radianti)?/i);
+  const angC=t.match(/\bC\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|grad|centesimali|°|rad|radianti)?/i);
   if(names.length===2&&angA&&angB){
     const [n1,n2]=names;
     $("data").value=[`X${n1}=${pts[n1][0]}`,`Y${n1}=${pts[n1][1]}`,`X${n2}=${pts[n2][0]}`,`Y${n2}=${pts[n2][1]}`,
-      `A=${angA[1]}${angA[2]||""}`,`B=${angB[1]}${angB[2]||""}`,
-      ...(angC?[`C=${angC[1]}${angC[2]||""}`]:[])].join("\n");
-    $("status").innerHTML='<span class="ok">Coordinate di A e B e angoli α, β riconosciuti: determino le coordinate di C (intersezione in avanti, C a sinistra guardando da A verso B). Controlla i valori e conferma.</span>';
+      `A=${withUnit(angA)}`,`B=${withUnit(angB)}`,
+      ...(angC?[`C=${withUnit(angC)}`]:[])].join("\n");
+    $("status").innerHTML='<span class="ok">Coordinate di A e B e angoli α, β riconosciuti${unit?" in "+unit:""}: determino le coordinate di C (intersezione in avanti, C a sinistra guardando da A verso B). Controlla i valori e conferma.</span>';
     return;
   }
   if(names.length>=2){
@@ -828,8 +839,10 @@ function extractData(){$("trace").value=greekAngles($("trace").value);
     $("status").innerHTML=`<span class="ok">Coordinate riconosciute (${names.join(", ")}): ricavo lati, perimetro${names.length>=3?", superficie":""}${names.length===4?" e intersezione delle diagonali":""} dalle coordinate. Controlla i valori e conferma.</span>`;
     return;
   }
-  const re=/\b(AB|AC|BC|XA|YA|XB|YB|Az|d|A|B|C)\s*=\s*(-?\d+(?:[.,]\d+)?\s*(?:°\s*\d+(?:[.,]\d+)?\s*['′]?\s*\d*(?:[.,]\d+)?\s*["″]?|gon|rad)?)/gi;
-  while((m=re.exec(t)))found.push(`${m[1]}=${m[2].trim()}`);
+  const re=/\b(AB|AC|BC|XA|YA|XB|YB|Az|d|A|B|C)\s*=\s*(-?\d+(?:[.,]\d+)?\s*(?:°\s*\d+(?:[.,]\d+)?\s*['′]?\s*\d*(?:[.,]\d+)?\s*["″]?|gon|grad|centesimali|rad|radianti)?)/gi;
+  while((m=re.exec(t))){let val=m[2].trim().replace(/grad|centesimali/i,"gon").replace(/radianti/i,"rad");
+    if(["A","B","C","Az"].includes(m[1])&&unit&&!/(gon|rad|°)/.test(val))val+=unit;
+    found.push(`${m[1]}=${val}`)}
   const nat=[/\blato\s+(AB|AC|BC)\b[^0-9-]{0,20}(-?\d+(?:[.,]\d+)?)/gi,
              /\b(AB|AC|BC)\s+(?:di|misura|vale|lungo)\s+(-?\d+(?:[.,]\d+)?)/gi,
              /\bangolo\s+(?:in\s+)?([ABC])\b[^0-9-]{0,20}(-?\d+(?:[.,]\d+)?)\s*°/gi];
@@ -894,7 +907,7 @@ function ocrScore(text,confidence){
 }
 
 const GEMINI_PROXY="https://toposolver.vogliosoldi10078.workers.dev";
-const GEMINI_PROMPT="Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon.";
+const GEMINI_PROMPT="Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon; scrivi SEMPRE l'unità dopo ogni angolo (gon, gradi o rad), anche nella riga DATI.";
 
 
 let heicLib=null;
