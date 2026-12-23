@@ -110,7 +110,7 @@ Promise.race([font,new Promise(r=>setTimeout(r,1500))]).then(()=>{
 <section class="card controls">
 <div class="titleRow"><h1>TopoSolver</h1><button id="theme" title="Passa al tema scuro">☾</button></div>
 <div class="row"><button id="newExercise">＋ Nuovo esercizio</button></div>
-<div class="row" style="margin-top:10px"><button id="photoBtn">Carica foto (OCR)</button><input id="photo" type="file" accept="image/*,.heic,.heif" hidden></div>
+<div class="row" style="margin-top:10px"><button id="photoBtn">Carica foto (OCR)</button><input id="photo" type="file" accept="image/*,.heic,.heif" multiple hidden></div>
 <div class="step">1. Traccia</div>
 <textarea id="trace" placeholder="Scrivi o incolla la traccia, oppure carica la foto dell'esercizio"></textarea>
 <div class="row" style="margin-top:10px"><button id="extract">Estrai dati</button><button id="exTriangle">Esempio triangolo</button></div>
@@ -1170,44 +1170,48 @@ async function geminiReadPhoto(file){
   if(!text)throw new Error("Gemini non ha restituito testo.");
   return text;
 }
-$("photo").onchange=async e=>{
-  let file=e.target.files[0];if(!file)return;
-  $("photoBtn").disabled=true;$("photoBtn").textContent="⏳ Lettura foto in corso…";
-  setBusy("Traduco la foto in testo con Gemini…");
+async function readOnePhoto(file,label){
+  file=await ensureHeic(file);
+  setBusy(`Traduco ${label} in testo con Gemini…`);
   try{
-    file=await ensureHeic(file);
-    setBusy("Traduco la foto in testo con Gemini…");
-    // 0) Gemini API: lettura precisa di pedici, segni e angoli greci
+    const gtext=await geminiReadPhoto(file);
+    if(gtext)return gtext;
+  }catch(gerr){setBusy(gerr.message+" Passo all'OCR locale…")}
+  if("TextDetector" in window){
     try{
-      const gtext=await geminiReadPhoto(file);
-      if(gtext){$("trace").value=normalizeOcr(gtext).trim();extractData();
-        $("status").innerHTML='<span class="ok">Foto letta con Gemini: controlla i dati e conferma.</span>';return}
-    }catch(gerr){setBusy(gerr.message+" Passo all'OCR locale…")}
-    // 1) Motore OCR nativo del browser, se disponibile (molto preciso su Android/Chrome)
-    if("TextDetector" in window){
-      try{
-        const bmp=await loadBitmap(file);
-        const blocks=await new TextDetector().detect(bmp);
-        const text=blocks.map(b=>b.rawValue).join("\n");
-        if(ocrScore(text,80)>60){$("trace").value=normalizeOcr(text).trim();extractData();return}
-      }catch(err){}
+      const bmp=await loadBitmap(file);
+      const blocks=await new TextDetector().detect(bmp);
+      const text=blocks.map(b=>b.rawValue).join("\n");
+      if(ocrScore(text,80)>60)return text;
+    }catch(err){}
+  }
+  if(!window.Tesseract)await new Promise((res,rej)=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});
+  const variants=["adaptive","sharp","gray"];
+  let best="",bestScore=-1;
+  for(let i=0;i<variants.length;i++){
+    setBusy(`Leggo ${label}… lettura ${i+1} di ${variants.length}`);
+    const img=await photoVariant(file,variants[i]);
+    const {data}=await Tesseract.recognize(img,"ita+eng",{
+      tessedit_pageseg_mode:"6",preserve_interword_spaces:"1",
+      logger:msg=>{if(msg.status==="recognizing text")
+        setBusy(`Leggo ${label}… lettura ${i+1} di ${variants.length} (${Math.round(msg.progress*100)}%)`)}});
+    const sc=ocrScore(data.text,data.confidence);
+    if(sc>bestScore){bestScore=sc;best=data.text}
+    if(bestScore>170)break;
+  }
+  return best;
+}
+$("photo").onchange=async e=>{
+  const files=[...e.target.files].slice(0,4);if(!files.length)return;
+  $("photoBtn").disabled=true;$("photoBtn").textContent="⏳ Lettura foto in corso…";
+  try{
+    const parts=[];
+    for(let i=0;i<files.length;i++){
+      const label=files.length>1?`la foto ${i+1} di ${files.length}`:"la foto";
+      parts.push(await readOnePhoto(files[i],label));
     }
-    if(!window.Tesseract)await new Promise((res,rej)=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});
-    // 2) Tre letture su tre pulizie diverse; tengo la migliore per confidenza e dati riconosciuti
-    const variants=["adaptive","sharp","gray"];
-    let best="",bestScore=-1;
-    for(let i=0;i<variants.length;i++){
-      setBusy(`Leggo la foto… lettura ${i+1} di ${variants.length}`);
-      const img=await photoVariant(file,variants[i]);
-      const {data}=await Tesseract.recognize(img,"ita+eng",{
-        tessedit_pageseg_mode:"6",preserve_interword_spaces:"1",
-        logger:msg=>{if(msg.status==="recognizing text")
-          setBusy(`Leggo la foto… lettura ${i+1} di ${variants.length} (${Math.round(msg.progress*100)}%)`)}});
-      const sc=ocrScore(data.text,data.confidence);
-      if(sc>bestScore){bestScore=sc;best=data.text}
-      if(bestScore>170)break; // lettura già ottima: non serve continuare
-    }
-    $("trace").value=normalizeOcr(best).trim();extractData();
+    $("trace").value=normalizeOcr(parts.join("\n")).trim();extractData();
+    $("status").innerHTML='<span class="ok">'+(files.length>1?files.length+" foto lette e unite in un'unica traccia":"Foto letta")+': controlla i dati e conferma.</span>';
   }catch(err){$("status").innerHTML='<span class="error">OCR non riuscito ('+esc(err.message||err)+'): controlla la connessione, prova una foto JPG/PNG o scrivi la traccia a mano.</span>'}
   finally{$("photoBtn").disabled=false;$("photoBtn").textContent="Carica foto (OCR)";e.target.value=""}
 };
