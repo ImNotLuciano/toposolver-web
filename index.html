@@ -65,7 +65,7 @@ body,.card,button,textarea,select,input,.pill,.summary,.steps,.selfcheck,.toolba
 <div class="row"><button id="newExercise">＋ Nuovo esercizio</button></div>
 <div class="row" style="margin-top:10px"><button id="photoBtn">Carica foto (OCR)</button><input id="photo" type="file" accept="image/*" hidden></div>
 <div class="step">1. Traccia</div>
-<textarea id="trace" placeholder="Scrivi o incolla la traccia, oppure carica la foto dell'esercizio">Triangolo ABC: AB = 120 m, AC = 85 m, angolo A = 42°. Calcolare gli elementi mancanti.</textarea>
+<textarea id="trace" placeholder="Scrivi o incolla la traccia, oppure carica la foto dell'esercizio"></textarea>
 <div class="row" style="margin-top:10px"><button id="extract">Estrai dati</button><button id="exTriangle">Esempio triangolo</button></div>
 <div class="step">2. Controlla i dati</div>
 <textarea id="data" spellcheck="false"></textarea>
@@ -719,12 +719,11 @@ $("filter").onchange=()=>{progress=1;render()};
 $("play").onclick=()=>{if(timer){cancelAnimationFrame(timer);timer=null;$("play").textContent="▶ Riprendi costruzione"}else startAnimation(true)};
 $("step").onclick=()=>{cancelAnimationFrame(timer);timer=null;$("play").textContent="▶ Riprendi costruzione";const b=[0,.25,.55,.78,.92,1];setProgress(b.find(x=>x>progress+.001)??1)};
 $("progress").oninput=e=>{cancelAnimationFrame(timer);timer=null;$("play").textContent="▶ Riprendi costruzione";setProgress(e.target.value/100)};
-$("exTriangle").onclick=()=>{$("data").value="AB=120; AC=85; A=42";$("solve").click()};
+$("exTriangle").onclick=()=>{$("trace").value="Triangolo ABC: AB = 120 m, AC = 85 m, angolo A = 42°. Calcolare gli elementi mancanti.";$("data").value="AB=120; AC=85; A=42";$("solve").click()};
 $("copy").onclick=async()=>{await navigator.clipboard.writeText(plain);$("status").textContent="Svolgimento copiato."};
 $("download").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([plain],{type:"text/plain"}));a.download="TopoSolver_svolgimento.txt";a.click();URL.revokeObjectURL(a.href)};
 $("print").onclick=()=>window.print();
 window.onresize=draw;
-$("data").value="AB=120; AC=85; A=42";
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
 draw();
 
