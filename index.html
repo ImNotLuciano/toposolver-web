@@ -10,52 +10,74 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-:root{--bg:#f2f4f7;--card:#fff;--ink:#17202a;--muted:#5b6b7a;--line:#d8e0e8;--acc:#1666b0;--acc2:#0891b2}
-*{box-sizing:border-box}body{margin:0;font-family:Datatype,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-header{padding:18px 22px 8px}h1{margin:0;color:#3730a3;font-size:clamp(28px,5vw,42px)}header p{color:var(--muted);margin:6px 0 0}
-main{display:grid;grid-template-columns:360px 1fr;gap:16px;padding:16px 22px 24px;align-items:start}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 8px 24px rgba(20,40,70,.06)}
-label{font-weight:700;display:block;margin:14px 0 6px}textarea,select{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit;background:#fff}
-textarea{min-height:150px;resize:vertical}button{border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 14px;font:inherit;cursor:pointer}
-button:hover{border-color:var(--acc2)}button.primary{width:100%;margin-top:14px;background:linear-gradient(90deg,#4f46e5,#0891b2);color:#fff;font-weight:800;border:0}
-.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1}.hint{color:var(--muted);font-size:14px;line-height:1.45}
-.summary{border:2px solid var(--acc);border-radius:14px;padding:14px;background:linear-gradient(180deg,#fff,#eef6ff);white-space:pre-wrap;line-height:1.5}
-.summary b{color:var(--acc);letter-spacing:.06em}h2{margin:22px 0 8px;color:var(--acc)}pre{white-space:pre-wrap;line-height:1.55;font-family:inherit;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px}
-table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:8px;text-align:left}tr:hover td{background:#eef6ff}
-#drawing{width:100%;height:min(62vh,560px);min-height:360px;background:#fff;border:1px solid var(--line);border-radius:14px}
-.anim{display:flex;gap:8px;align-items:center;margin:10px 0}.anim input{flex:1}.phase{color:var(--muted);min-width:170px}
-.error{color:#b42318;font-weight:700}.ok{color:#067647;font-weight:700}
-@media(max-width:900px){main{grid-template-columns:1fr;padding:12px}header{padding:14px 14px 4px}#drawing{height:52vh;min-height:320px}.phase{min-width:0}}
-@media print{header,.controls,.anim{display:none}main{display:block}.card{box-shadow:none;border:0}}
-h1{font-family:Qwigley,cursive;font-size:3.2rem;font-weight:400;line-height:1;margin:.1em 0}
-.anim{gap:14px!important;flex-wrap:wrap}.anim .phase{background:rgba(255,255,255,.55);border:1px solid var(--line);border-radius:999px;padding:7px 12px}
+:root{--ink:#17202a;--muted:#52657a;--line:rgba(99,102,241,.28);--glass:rgba(255,255,255,.62);--glass2:rgba(255,255,255,.82);--acc:#4f46e5}
+body.dark{--ink:#f8fafc;--muted:#cbd5e1;--line:rgba(148,197,255,.35);--glass:rgba(15,23,42,.55);--glass2:rgba(30,41,59,.78);--acc:#67e8f9}
+*{box-sizing:border-box}body{margin:0;font-family:Datatype,system-ui,sans-serif;color:var(--ink);background:radial-gradient(circle at 10% 0,#67e8f9aa,transparent 38%),radial-gradient(circle at 92% 12%,#a5b4fcaa,transparent 42%),radial-gradient(circle at 75% 100%,#f9a8d488,transparent 40%),linear-gradient(135deg,#e0f2fe,#eef2ff 55%,#fdf2f8);min-height:100vh}
+body.dark{background:radial-gradient(circle at 10% 0,#155e75aa,transparent 38%),radial-gradient(circle at 92% 12%,#4338ca99,transparent 42%),radial-gradient(circle at 75% 100%,#83184388,transparent 40%),linear-gradient(135deg,#0b1220,#13233d 55%,#1b1230)}
+main{display:grid;grid-template-columns:330px 1fr;gap:16px;padding:14px;align-items:start}
+.card{background:var(--glass);backdrop-filter:blur(18px);border:1px solid var(--line);border-radius:24px;padding:16px;box-shadow:0 18px 45px rgba(30,41,82,.14)}
+.titleRow{display:flex;align-items:center;justify-content:space-between;gap:12px}h1{font-family:Qwigley,cursive;font-size:3.4rem;font-weight:400;line-height:1;margin:0;color:var(--acc)}
+#theme{width:48px;height:48px;border-radius:50%;font-size:22px;padding:0}
+label,.step{font-weight:800;display:block;margin:14px 0 7px}textarea,select{width:100%;border:1px solid var(--line);border-radius:16px;padding:11px 13px;font:inherit;background:var(--glass2);color:var(--ink)}
+textarea{min-height:118px;resize:vertical}#data{min-height:132px}
+button{border:1px solid var(--line);background:var(--glass2);color:var(--ink);border-radius:999px;padding:10px 16px;font:inherit;cursor:pointer;box-shadow:inset 0 1px 0 #ffffff88}
+button:hover{border-color:#06b6d4}button.primary{width:100%;margin-top:14px;background:linear-gradient(90deg,#4f46e5,#0891b2);color:#fff;font-weight:800;border:0}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row button{flex:1}.hint{color:var(--muted);font-size:14px;line-height:1.45}
+.bar,.opts,.anim{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 12px}.bar{justify-content:flex-end}
+.pill{background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:8px 13px}.opts select{width:auto;min-width:150px}.opts label{margin:0}
+.summary{border:1px solid var(--line);border-radius:18px;padding:14px;background:var(--glass2);white-space:pre-wrap;line-height:1.5}.summary b{color:var(--acc);letter-spacing:.06em}
+h2{margin:20px 0 8px;color:var(--acc)}pre{white-space:pre-wrap;line-height:1.55;font-family:inherit;background:var(--glass2);border:1px solid var(--line);border-radius:16px;padding:13px}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:9px;text-align:left}tr:hover td{background:rgba(56,189,248,.16)}
+#drawing{width:100%;height:min(62vh,560px);min-height:370px;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:20px}
+body.dark #drawing{background:rgba(15,23,42,.92)}
+.anim input{flex:1;min-width:180px}.phase{min-width:190px}
 input[type=range]{-webkit-appearance:none;appearance:none;height:8px;border-radius:999px;background:linear-gradient(90deg,#06b6d4,#6366f1,#ec4899);outline:none}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:44px;height:28px;border:0;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 30'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%2367e8f9'/%3E%3Cstop offset='.55' stop-color='%23818cf8'/%3E%3Cstop offset='1' stop-color='%23f472b6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M4 28a20 20 0 0 1 40 0z' fill='url(%23g)' stroke='white' stroke-width='2'/%3E%3Cg stroke='white' stroke-width='1.6'%3E%3Cpath d='M8 28h5M40 28h-5M24 9v5M12 15l4 4M36 15l-4 4'/%3E%3C/g%3E%3Cpath d='M24 28L35 16' stroke='%23f97316' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='28' r='3' fill='%23312e81' stroke='white'/%3E%3C/svg%3E") center/contain no-repeat;cursor:pointer}
-input[type=range]::-moz-range-thumb{width:44px;height:28px;border:0;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 30'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%2367e8f9'/%3E%3Cstop offset='.55' stop-color='%23818cf8'/%3E%3Cstop offset='1' stop-color='%23f472b6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M4 28a20 20 0 0 1 40 0z' fill='url(%23g)' stroke='white' stroke-width='2'/%3E%3Cpath d='M24 28L35 16' stroke='%23f97316' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='28' r='3' fill='%23312e81' stroke='white'/%3E%3C/svg%3E") center/contain no-repeat;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:46px;height:30px;border:0;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 30'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%2367e8f9'/%3E%3Cstop offset='.55' stop-color='%23818cf8'/%3E%3Cstop offset='1' stop-color='%23f472b6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M4 28a20 20 0 0 1 40 0z' fill='url(%23g)' stroke='white' stroke-width='2'/%3E%3Cg stroke='white' stroke-width='1.6'%3E%3Cpath d='M8 28h5M40 28h-5M24 9v5M12 15l4 4M36 15l-4 4'/%3E%3C/g%3E%3Cpath d='M24 28L35 16' stroke='%23f97316' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='28' r='3' fill='%23312e81' stroke='white'/%3E%3C/svg%3E") center/contain no-repeat;cursor:pointer}
+input[type=range]::-moz-range-thumb{width:46px;height:30px;border:0;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 30'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%2367e8f9'/%3E%3Cstop offset='.55' stop-color='%23818cf8'/%3E%3Cstop offset='1' stop-color='%23f472b6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M4 28a20 20 0 0 1 40 0z' fill='url(%23g)' stroke='white' stroke-width='2'/%3E%3Cpath d='M24 28L35 16' stroke='%23f97316' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='28' r='3' fill='%23312e81' stroke='white'/%3E%3C/svg%3E") center/contain no-repeat;cursor:pointer}
+.tabs{display:flex;gap:10px;margin:14px 0 0}.tabs button.active{background:linear-gradient(90deg,#4f46e5,#0891b2);color:#fff}
+.error{color:#dc2626;font-weight:800}.ok{color:#059669;font-weight:800}
+@media(max-width:900px){main{grid-template-columns:1fr;padding:10px}#drawing{height:54vh;min-height:330px}.phase{min-width:0}.bar{justify-content:flex-start}}
+@media print{.controls,.bar,.opts,.anim,.tabs{display:none}main{display:block}.card{box-shadow:none;border:0}}
 </style>
 </head>
 <body>
-<header><h1>TopoSolver</h1><p>Risoluzione automatica: prima calcola, poi scegli Carnot, seni o entrambi. Un solo disegno se il risultato è lo stesso.</p></header>
 <main>
 <section class="card controls">
-<div class="row"><button id="exTriangle">Esempio triangolo</button><button id="ex58">Esempio esercizio 58</button></div>
-<label for="data">Dati</label>
+<div class="titleRow"><h1>TopoSolver</h1><button id="theme" title="Passa al tema scuro">☾</button></div>
+<div class="row"><button id="newExercise">＋ Nuovo esercizio</button></div>
+<div class="row" style="margin-top:10px"><button id="photoBtn">Carica foto (OCR)</button><input id="photo" type="file" accept="image/*" hidden></div>
+<div class="step">1. Traccia</div>
+<textarea id="trace" placeholder="Scrivi o incolla la traccia, oppure carica la foto dell'esercizio"></textarea>
+<div class="row" style="margin-top:10px"><button id="extract">Estrai dati</button><button id="exTriangle">Esempio triangolo</button><button id="ex58">Esempio esercizio 58</button></div>
+<div class="step">2. Controlla i dati</div>
 <textarea id="data" spellcheck="false"></textarea>
-<p class="hint">Triangolo: <code>AB=120; AC=85; A=42</code><br>Costruzione: punti, <code>segment</code>, <code>intersection</code>, <code>area</code>, <code>midpoint</code>, <code>circle</code>.</p>
-<label for="filter">Alla fine mostra</label>
+<p class="hint">Triangolo: <code>AB=120; AC=85; A=42</code> · angoli anche <code>A=42°30'15"</code>, <code>A=46.5gon</code>, <code>A=0.733rad</code>.<br>Costruzione: punti, <code>segment</code>, <code>line</code>, <code>ray</code>, <code>midpoint</code>, <code>perpendicular</code>, <code>circle</code>, <code>intersection</code>, <code>area</code>.</p>
+<div class="step">3. Risoluzione automatica</div>
+<p class="hint">Non devi scegliere prima Carnot o seni: provo tutti i metodi applicabili.</p>
+<div class="step">4. Alla fine mostra</div>
 <select id="filter" disabled><option>Prima risolvi in automatico</option></select>
 <button class="primary" id="solve">Confermo i dati: risolvi in automatico</button>
-<div class="row" style="margin-top:10px"><button id="copy">Copia svolgimento</button><button id="download">Scarica TXT</button><button id="print">Stampa/PDF</button></div>
-<p class="hint" id="status">Funziona nel browser, senza server. Dopo la pubblicazione HTTPS può essere installata come app e usata offline.</p>
+<p class="hint" id="status">Stessa logica della build desktop, nel browser.</p>
 </section>
 <section class="card">
+<div class="bar"><button id="png">Disegno PNG/PDF</button><button id="dxf">Disegno + tabella DXF</button><button id="excel">Calcoli Excel</button></div>
+<div class="opts">
+<span class="pill">Verso di lettura degli angoli:</span>
+<select id="sense"><option value="orario">Orario</option><option value="antiorario">Antiorario</option></select>
+<span class="pill">Angoli:</span>
+<select id="unit"><option value="dms">Sessagesimali (° ' ")</option><option value="deg">Gradi decimali (°)</option><option value="gon">Centesimali (gon)</option><option value="rad">Radianti (rad)</option></select>
+<label class="pill"><input id="coords" type="checkbox" checked> Mostra coordinate al passaggio del cursore</label>
+</div>
+<div class="anim"><button id="play">▶ Costruzione a fasi</button><button id="step">Step ▸</button><input id="progress" type="range" min="0" max="100" value="100"><span class="phase pill" id="phase">Fase: risultato completo</span></div>
+<svg id="drawing" role="img" aria-label="Disegno topografico"></svg>
+<div class="tabs"><button id="tabSolution" class="active">Svolgimento</button><button id="tabTable">Tabella risultati</button></div>
+<div id="solutionPane">
+<div class="row" style="margin:12px 0"><button id="copy">Copia svolgimento</button><button id="download">Scarica TXT</button><button id="print">Stampa/PDF</button></div>
 <div class="summary" id="summary"><b>RIASSUNTO</b>
 Inserisci i dati e premi “risolvi in automatico”.</div>
-<div class="anim"><button id="play">▶ Costruzione a fasi</button><button id="step">Step ▸</button><input id="progress" type="range" min="0" max="100" value="100"><span class="phase" id="phase">Fase: risultato completo</span></div>
-<svg id="drawing" role="img" aria-label="Disegno topografico"></svg>
 <div id="solution"></div>
-<h2>Tabella risultati</h2>
-<table><thead><tr><th>Grandezza</th><th>Risultato</th></tr></thead><tbody id="table"></tbody></table>
+</div>
+<div id="tablePane" hidden><h2>Tabella risultati</h2><table><thead><tr><th>Grandezza</th><th>Risultato</th></tr></thead><tbody id="table"></tbody></table></div>
 </section>
 </main>
 <script>
@@ -66,8 +88,14 @@ const sin=x=>Math.sin(x*Math.PI/180), cos=x=>Math.cos(x*Math.PI/180);
 const acos=x=>Math.acos(Math.max(-1,Math.min(1,x)))*180/Math.PI;
 const fmt=(x,p=4)=>Number(x).toFixed(p).replace(".",",");
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function dms(x){let s=Math.round(Math.abs(x)*3600)%(360*3600);return `${x<0&&s?"-":""}${Math.floor(s/3600)}° ${String(Math.floor(s%3600/60)).padStart(2,"0")}' ${String(s%60).padStart(2,"0")}"`}
+function dms(x){const u=document.getElementById("unit")?.value||"dms";
+ if(u==="deg")return fmt(x)+"°"; if(u==="gon")return fmt(((x*10/9)%400+400)%400)+" gon"; if(u==="rad")return fmt(x*Math.PI/180,6)+" rad";
+ let s=Math.round(Math.abs(x)*3600)%(360*3600);return `${x<0&&s?"-":""}${Math.floor(s/3600)}° ${String(Math.floor(s%3600/60)).padStart(2,"0")}' ${String(s%60).padStart(2,"0")}"`}
 function parseNumeric(text){
+  text=text.replace(/\b(AB|AC|BC|XA|YA|XB|YB|Az|d|A|B|C)\s*=\s*(-?\d+(?:[.,]\d+)?)\s*°\s*(\d+(?:[.,]\d+)?)?\s*['′]?\s*(\d+(?:[.,]\d+)?)?\s*["″]?/g,
+    (all,k,d,mi,se)=>`${k}=${(d.startsWith("-")?-1:1)*(Math.abs(parseFloat(d.replace(",",".")))+parseFloat((mi||"0").replace(",","."))/60+parseFloat((se||"0").replace(",","."))/3600)}`);
+  text=text.replace(/\b(A|B|C|Az)\s*=\s*(-?\d+(?:[.,]\d+)?)\s*gon/gi,(a,k,v)=>`${k}=${parseFloat(v.replace(",","."))*0.9}`);
+  text=text.replace(/\b(A|B|C|Az)\s*=\s*(-?\d+(?:[.,]\d+)?)\s*rad/gi,(a,k,v)=>`${k}=${parseFloat(v.replace(",","."))*180/Math.PI}`);
   const out={}, re=/\b(AB|AC|BC|XA|YA|XB|YB|Az|d|A|B|C)\s*=\s*(-?\d+(?:[.,]\d+)?)/g; let m;
   while((m=re.exec(text))) out[m[1]]=parseFloat(m[2].replace(",","."));
   if(!Object.keys(out).length) throw new Error("Nessun dato riconosciuto. Esempio: AB=120; AC=85; A=42");
@@ -392,7 +420,8 @@ function draw(){
     const scale=Math.min((w-70)/(maxX-minX),(H-90)/(maxY-minY));
     const ox=x0+(w-(maxX-minX)*scale)/2,oy=(H-(maxY-minY)*scale)/2;
     const X=p=>ox+(p[0]-minX)*scale,Y=p=>H-oy-(p[1]-minY)*scale;
-    html+=`<text x="${x0+w/2}" y="28" text-anchor="middle" font-weight="700" fill="#17202a">${esc(cases.length>1?"Soluzione "+(ci+1):"Disegno topografico")}</text>`;
+    const sense=$("sense").value==="orario"?"GONIOMETRO ORARIO":"GONIOMETRO ANTIORARIO";
+    html+=`<text x="${x0+w/2}" y="24" text-anchor="middle" font-weight="700" fill="currentColor">RAPPRESENTAZIONE CARTESIANA • ${sense}</text><text x="${x0+w/2}" y="46" text-anchor="middle" fill="currentColor">${esc(cases.length>1?"Soluzione "+(ci+1):"Disegno topografico")}</text>`;
     for(let i=0;i<=5;i++){
       const gx=minX+(maxX-minX)*i/5,gy=minY+(maxY-minY)*i/5;
       html+=`<line x1="${X([gx,0])}" y1="${Y([0,minY])}" x2="${X([gx,0])}" y2="${Y([0,maxY])}" stroke="#e3eaf1"/><line x1="${X([minX,0])}" y1="${Y([0,gy])}" x2="${X([maxX,0])}" y2="${Y([0,gy])}" stroke="#e3eaf1"/>`;
@@ -427,19 +456,37 @@ function draw(){
       const local=stage(progress,.45,.82);if(local<=0)continue;
       html+=`<circle cx="${X(o.center)}" cy="${Y(o.center)}" r="${o.radius*scale}" fill="none" stroke="#b47722" stroke-width="2" stroke-dasharray="7 5" opacity="${local}"/>`;
     }
+    if(c.values&&c.points.A&&c.points.B&&c.points.C&&progress>.45){
+      const names=["A","B","C"],greek={A:"α",B:"β",C:"γ"};
+      names.forEach((n,i)=>{const p=c.points[n],q=c.points[names[(i+1)%3]],r=c.points[names[(i+2)%3]];
+        let a1=Math.atan2(-(q[1]-p[1]),q[0]-p[0]),a2=Math.atan2(-(r[1]-p[1]),r[0]-p[0]);
+        let d=a2-a1;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
+        const sweep=$("sense").value==="orario"?1:0,rr=34*stage(progress,.55,.92);
+        if(rr>2){const sx=X(p)+rr*Math.cos(a1),sy=Y(p)+rr*Math.sin(a1),ex=X(p)+rr*Math.cos(a2),ey=Y(p)+rr*Math.sin(a2);
+          html+=`<path d="M ${sx} ${sy} A ${rr} ${rr} 0 0 ${sweep} ${ex} ${ey}" fill="none" stroke="#c2410c" stroke-width="2.4" marker-end="url(#arrow)"/>`;
+          const mid=a1+d/2;html+=`<text x="${X(p)+52*Math.cos(mid)}" y="${Y(p)+52*Math.sin(mid)}" text-anchor="middle" font-weight="700" fill="#c2410c">${greek[n]} ${esc(dms(c.values[n]))}</text>`}});
+      [["AB","A","B"],["AC","A","C"],["BC","B","C"]].forEach(([s2,a,b])=>{const p=c.points[a],q=c.points[b];
+        html+=`<text x="${(X(p)+X(q))/2}" y="${(Y(p)+Y(q))/2-7}" text-anchor="middle" font-weight="700" fill="currentColor">${fmt(c.values[s2],2)} m</text>`});
+    }
     for(const [name,p] of Object.entries(c.points)){
       if(!visible.has(name))continue;
       if(derived.has(name)||highlight===name)
         html+=`<circle cx="${X(p)}" cy="${Y(p)}" r="${highlight===name?18:14}" fill="none" stroke="#1666b0" stroke-width="2.4"/><circle cx="${X(p)}" cy="${Y(p)}" r="24" fill="none" stroke="#1666b0" opacity=".4"/>`;
-      html+=`<circle cx="${X(p)}" cy="${Y(p)}" r="${highlight===name?7:5}" fill="#1666b0" stroke="#fff" stroke-width="1.5"><title>${esc(name)} = ${esc(pt(p))} m</title></circle>`;
+      html+=`<circle cx="${X(p)}" cy="${Y(p)}" r="${highlight===name?7:5}" fill="#1666b0" stroke="#fff" stroke-width="1.5">${$("coords").checked?`<title>${esc(name)} = (${esc(fmt(p[0]))}; ${esc(fmt(p[1]))})\nX(${esc(name)}) = ${esc(fmt(p[0]))} m\nY(${esc(name)}) = ${esc(fmt(p[1]))} m</title>`:""}</circle>`;
       const label=progress>=1?name:`${name} (${fmt(p[0],2)}; ${fmt(p[1],2)})`;
       html+=`<text x="${X(p)+9}" y="${Y(p)-9}" font-weight="700" fill="#17202a">${esc(label)}</text>`;
     }
   });
-  svg.innerHTML=html;
+  svg.innerHTML=`<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L7 3L0 6z" fill="#c2410c"/></marker></defs>`+html;
 }
-function setProgress(v){progress=Math.max(0,Math.min(1,v));if(progress>=1){clearInterval(timer);timer=null;$("play").textContent="▶ Costruzione a fasi"}draw()}
-function startAnimation(){setProgress(0);$("play").textContent="⏸ Pausa";clearInterval(timer);timer=setInterval(()=>setProgress(progress+.008),40)}
+function setProgress(v){progress=Math.max(0,Math.min(1,v));if(progress>=1){cancelAnimationFrame(timer);timer=null;$("play").textContent="▶ Costruzione a fasi"}draw()}
+function animProgressAt(elapsed,start){const b=[0,.25,.55,.78,.92,1],w=[1.2,2.4,2,1.2,1.2],total=8;
+ let phase=b.findIndex((x,i)=>i<5&&start<b[i+1]);if(phase<0)phase=4;let cursor=start,t=elapsed/1000;
+ for(let i=phase;i<5;i++){const span=b[i+1]-cursor,seconds=w[i]*(span/(b[i+1]-b[i]));
+  if(t<=seconds){const l=seconds?t/seconds:1;return cursor+span*(l*l*(3-2*l))}t-=seconds;cursor=b[i+1]}return 1}
+function startAnimation(resume=false){if(!resume||progress>=1)setProgress(0);$("play").textContent="⏸ Pausa";
+ const start=progress,t0=performance.now();cancelAnimationFrame(timer);
+ const tick=now=>{setProgress(animProgressAt(now-t0,start));if(progress<1)timer=requestAnimationFrame(tick)};timer=requestAnimationFrame(tick)}
 $("solve").onclick=()=>{
   try{
     const source=$("data").value;
@@ -461,9 +508,9 @@ $("solve").onclick=()=>{
   }
 };
 $("filter").onchange=()=>{progress=1;render()};
-$("play").onclick=()=>{if(timer){clearInterval(timer);timer=null;$("play").textContent="▶ Riprendi costruzione"}else startAnimation()};
-$("step").onclick=()=>{clearInterval(timer);timer=null;const b=[0,.25,.55,.78,.92,1];setProgress(b.find(x=>x>progress+.001)??1)};
-$("progress").oninput=e=>{clearInterval(timer);timer=null;setProgress(e.target.value/100)};
+$("play").onclick=()=>{if(timer){cancelAnimationFrame(timer);timer=null;$("play").textContent="▶ Riprendi costruzione"}else startAnimation(true)};
+$("step").onclick=()=>{cancelAnimationFrame(timer);timer=null;$("play").textContent="▶ Riprendi costruzione";const b=[0,.25,.55,.78,.92,1];setProgress(b.find(x=>x>progress+.001)??1)};
+$("progress").oninput=e=>{cancelAnimationFrame(timer);timer=null;$("play").textContent="▶ Riprendi costruzione";setProgress(e.target.value/100)};
 $("exTriangle").onclick=()=>{$("data").value="AB=120; AC=85; A=42";$("solve").click()};
 $("ex58").onclick=()=>{$("data").value=`A=(330.56,429.80)
 B=(-298.35,269.70)
@@ -484,6 +531,65 @@ window.onresize=draw;
 $("data").value="AB=120; AC=85; A=42";
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
 draw();
+
+// --- Parità con la build desktop ---
+$("theme").onclick=()=>{const dark=document.body.classList.toggle("dark");$("theme").textContent=dark?"☀":"☾";$("theme").title=dark?"Passa al tema chiaro":"Passa al tema scuro";draw()};
+$("sense").onchange=draw;$("coords").onchange=draw;
+$("unit").onchange=()=>{if(autoResults.length||constructionCase)render();else draw()};
+$("tabSolution").onclick=()=>{$("solutionPane").hidden=false;$("tablePane").hidden=true;$("tabSolution").classList.add("active");$("tabTable").classList.remove("active")};
+$("tabTable").onclick=()=>{$("solutionPane").hidden=true;$("tablePane").hidden=false;$("tabTable").classList.add("active");$("tabSolution").classList.remove("active")};
+$("newExercise").onclick=()=>{$("trace").value="";$("data").value="";autoResults=[];constructionCase=null;plain="";$("filter").innerHTML="<option>Prima risolvi in automatico</option>";$("filter").disabled=true;$("summary").innerHTML="<b>RIASSUNTO</b>\nNuovo esercizio: carica una foto o scrivi la traccia.";$("solution").innerHTML="";$("table").innerHTML="";progress=1;draw()};
+function extractData(){
+  const t=$("trace").value;let found=[];
+  const coord=/\b([A-Z])\s*[:=]?\s*\(?\s*X\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:m)?\s*[,; ]+\s*Y\s*=\s*([+-]?\d+(?:[.,]\d+)?)/gi;let m;
+  const pts={};while((m=coord.exec(t)))pts[m[1]]=[m[2].replace(",","."),m[3].replace(",",".")];
+  if(Object.keys(pts).length>=3){const names=Object.keys(pts);
+    found=names.map(n=>`${n}=(${pts[n][0]},${pts[n][1]})`);
+    for(let i=0;i<names.length;i++){const a=names[i],b=names[(i+1)%names.length];found.push(`${a}${b}=segment(${a},${b})`)}
+    if(names.length===4){found.push(`AC=segment(${names[0]},${names[2]})`,`BD=segment(${names[1]},${names[3]})`,`P=intersection(AC,BD)`,`S=area(${names.join(",")})`)}
+  }else{
+    const re=/\b(AB|AC|BC|XA|YA|XB|YB|Az|d|A|B|C)\s*=\s*(-?\d+(?:[.,]\d+)?\s*(?:°\s*\d+(?:[.,]\d+)?\s*['′]?\s*\d*(?:[.,]\d+)?\s*["″]?|gon|rad)?)/gi;
+    while((m=re.exec(t)))found.push(`${m[1]}=${m[2].trim()}`);
+  }
+  if(found.length){$("data").value=found.join(found.length>4?"\n":"; ");$("status").innerHTML='<span class="ok">Dati estratti: controllali e conferma.</span>'}
+  else $("status").innerHTML='<span class="error">Non ho riconosciuto dati nella traccia: scrivili nel riquadro 2.</span>';
+}
+$("extract").onclick=extractData;
+$("photoBtn").onclick=()=>$("photo").click();
+$("photo").onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  $("status").textContent="OCR in corso… la prima volta scarica il motore di lettura.";
+  try{
+    if(!window.Tesseract)await new Promise((res,rej)=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});
+    const {data}=await Tesseract.recognize(file,"ita+eng",{logger:msg=>{if(msg.status==="recognizing text")$("status").textContent=`OCR ${Math.round(msg.progress*100)}%…`}});
+    $("trace").value=data.text.trim();extractData();
+  }catch(err){$("status").innerHTML='<span class="error">OCR non riuscito: controlla la connessione o scrivi la traccia a mano.</span>'}
+};
+function downloadBlob(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
+$("png").onclick=()=>{
+  const svg=$("drawing"),xml=new XMLSerializer().serializeToString(svg),img=new Image();
+  img.onload=()=>{const c=document.createElement("canvas");c.width=1400;c.height=900;const x=c.getContext("2d");
+    x.fillStyle=document.body.classList.contains("dark")?"#0f172a":"#ffffff";x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+    c.toBlob(b=>downloadBlob(b,"TopoSolver_disegno.png"))};
+  img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(xml);
+};
+$("dxf").onclick=()=>{
+  let out="0\nSECTION\n2\nENTITIES\n";
+  for(const c of drawingCases()){
+    for(const l of c.lines||[])out+=`0\nLINE\n8\nCOSTRUZIONE\n10\n${l.p1[0]}\n20\n${l.p1[1]}\n30\n0\n11\n${l.p2[0]}\n21\n${l.p2[1]}\n31\n0\n`;
+    const pts=Object.values(c.points);
+    if(!(c.lines||[]).length&&pts.length>=2)for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];
+      out+=`0\nLINE\n8\nDISEGNO\n10\n${a[0]}\n20\n${a[1]}\n30\n0\n11\n${b[0]}\n21\n${b[1]}\n31\n0\n`}
+    for(const o of c.circles||[])out+=`0\nCIRCLE\n8\nCOSTRUZIONE\n10\n${o.center[0]}\n20\n${o.center[1]}\n30\n0\n40\n${o.radius}\n`;
+    for(const [n,p] of Object.entries(c.points))out+=`0\nTEXT\n8\nETICHETTE\n10\n${p[0]}\n20\n${p[1]}\n30\n0\n40\n2.5\n1\n${n}\n`;
+  }
+  out+="0\nENDSEC\n0\nEOF\n";downloadBlob(new Blob([out],{type:"application/dxf"}),"TopoSolver_disegno_tabella.dxf");
+};
+$("excel").onclick=()=>{
+  const rows=[...$("table").querySelectorAll("tr")].map(tr=>[...tr.children].map(td=>td.textContent));
+  const html="<table><tr><th>Grandezza</th><th>Risultato</th></tr>"+rows.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join("")+"</table><pre>"+esc(plain)+"</pre>";
+  downloadBlob(new Blob(["\ufeff"+html],{type:"application/vnd.ms-excel"}),"TopoSolver_calcoli.xls");
+};
 
 </script>
 </body>
