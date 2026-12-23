@@ -883,7 +883,7 @@ async function geminiSolvePlan(trace,data,extra=""){
 Risolvi l'esercizio seguente. Fai TU i calcoli e TU la costruzione del disegno: devi calcolare le coordinate di TUTTI i punti (anche quelli incogniti) e dichiarare segmenti, diagonali, circonferenze e aree da disegnare.
 Rispondi SOLO con JSON valido, senza markdown, in questo formato:
 {"metodo":"nome del metodo","costruzione":["A=(0,0)","B=(120,0)","AB=segment(A,B)","S=area(A,B,C)"],"passaggi":[{"titolo":"...","perche":"perché questo calcolo è possibile con i dati utili noti","formula":"formula base","sostituzione":"sostituzione numerica","risultato":"risultato con unità"}],"risultati":["BC = 80,4043 m"],"verifica":"controllo finale"}
-Comandi di costruzione ammessi (uno per riga): Nome=(x,y); AB=segment(A,B); r=line(A,B); r=ray(A,B); c=circle(O,radius=5); M=midpoint(A,B); P=intersection(AB,CD); S=area(A,B,C,D).
+Usa SOLO i vertici presenti nella traccia: non inventare mai punti (niente C se i vertici sono AEBF). Comandi di costruzione ammessi (uno per riga): Nome=(x,y); AB=segment(A,B); r=line(A,B); r=ray(A,B); c=circle(O,radius=5); M=midpoint(A,B); P=intersection(AB,CD); S=area(A,B,C,D).
 Regole: ricontrolla ogni calcolo numerico due volte (radici, seni, conversioni gon/gradi: 200 gon = 180 gradi; azimut in gon da Nord in senso orario, X=X0+d·sin(az), Y=Y0+d·cos(az)); coordinate in metri con punto decimale; angoli in gon se la traccia usa gon, altrimenti gradi; titoli dei passaggi chiari; ogni passaggio con obiettivo nel titolo, perché, formula base, sostituzione e risultato; risultati finali con 4 decimali e unità; se la somma dei tre angoli misurati non fa 180 gradi (200 gon), fai prima la compensazione ripartendo l'errore di chiusura in parti uguali sui tre angoli e usa gli angoli compensati; se è una triangolazione: compensa gli angoli di ogni triangolo, usa la figura fittizia ipotizzando un lato (es. 1000 m), calcola i lati fittizi con i seni, trova k = lato vero / lato fittizio e moltiplica per ottenere la figura vera; se un dato è insufficiente o incoerente, dillo in "verifica" e lascia costruzione vuota.
 TRACCIA:
 ${trace||"(nessuna traccia, usa i dati)"}
@@ -937,8 +937,8 @@ $("solve").onclick=()=>{
       if(names.length>=2&&!forward){
         source=names.map(n=>`${n}=(${v0["X"+n]},${v0["Y"+n]})`).join("\n")+"\n"+
           names.map((n,i)=>`${n}${names[(i+1)%names.length]}=segment(${n},${names[(i+1)%names.length]})`).join("\n")+
-          (names.length===4?`\nAC=segment(${names[0]},${names[2]})\nBD=segment(${names[1]},${names[3]})\nP=intersection(AC,BD)`:"")+
-          (names.length>=3?`\nS=area(${names.join(",")})`:"");
+          (names.length===4&&/diagonal|intersez/i.test($("trace").value)?`\n${names[0]}${names[2]}=segment(${names[0]},${names[2]})\n${names[1]}${names[3]}=segment(${names[1]},${names[3]})\nP=intersection(${names[0]}${names[2]},${names[1]}${names[3]})`:"")+
+          (names.length>=3&&/\b(area|superficie)\b/i.test($("trace").value)?`\nS=area(${names.join(",")})`:"");
         $("data").value=source;
       }
     }
@@ -1149,7 +1149,7 @@ function extractData(){
     if(mm&&!pts[mm[1]])pts[mm[1]]=[mm[2],mm[3]];
   }
   for(const mm of t.matchAll(/(?<![A-Za-z])([A-Z])\s+([+-]\d+(?:[.,]\d+)?)\s+([+-]\d+(?:[.,]\d+)?)/g))if(!pts[mm[1]])pts[mm[1]]=[mm[2],mm[3]];
-  const names=Object.keys(pts).sort();
+  const names=Object.keys(pts);
   const tri=readTriangles(t),fallback=tri.tris.length?tri.unit:currentAngleUnit(),angles=angleEntries(t,fallback);
   const angleRows=angles.map(formatAngleEntry);
   const usedAngleLabels=new Set();
@@ -1183,8 +1183,9 @@ function extractData(){
       const a=names[i],b=names[(i+1)%names.length];
       if(names.length>2||i===0)rows.push(`${a}${b}=segment(${a},${b})`);
     }
-    if(names.length===4)rows.push(`AC=segment(${names[0]},${names[2]})`,`BD=segment(${names[1]},${names[3]})`,`P=intersection(AC,BD)`,`S=area(${names.join(",")})`);
-    else if(names.length>=3)rows.push(`S=area(${names.join(",")})`);
+    const d1=names[0]+names[2],d2=names[1]+names[3];
+    if(names.length===4&&/diagonal|intersez/i.test(t))rows.push(`${d1}=segment(${names[0]},${names[2]})`,`${d2}=segment(${names[1]},${names[3]})`,`P=intersection(${d1},${d2})`);
+    if(names.length>=3&&/\b(area|superficie)\b/i.test(t))rows.push(`S=area(${names.join(",")})`);
     rows.push(...angleRows);
   }else{
     // Lati e angoli anche quando non compaiono coordinate o il nome triangolazione.
