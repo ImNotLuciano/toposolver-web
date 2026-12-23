@@ -612,7 +612,14 @@ $("tabSolution").onclick=()=>{$("solutionPane").hidden=false;$("tablePane").hidd
 $("tabTable").onclick=()=>{$("solutionPane").hidden=true;$("tablePane").hidden=false;$("tabTable").classList.add("active");$("tabSolution").classList.remove("active")};
 $("newExercise").onclick=()=>{$("trace").value="";$("data").value="";autoResults=[];constructionCase=null;plain="";$("filter").innerHTML="<option>Prima risolvi in automatico</option>";$("filter").disabled=true;$("summary").innerHTML="<b>RIASSUNTO</b>\nNuovo esercizio: carica una foto o scrivi la traccia.";$("solution").innerHTML="";$("table").innerHTML="";progress=1;draw()};
 
-function normalizeOcr(t){
+
+function greekAngles(t){
+  const map={"α":"A","Α":"A","β":"B","Β":"B","γ":"C","Γ":"C","δ":"D","Δ":"D",
+             "alfa":"A","alpha":"A","beta":"B","gamma":"C","delta":"D"};
+  return t.replace(/(?:angolo\s+)?(α|Α|β|Β|γ|Γ|δ|Δ|alfa|alpha|beta|gamma|delta)\b\s*(?:=|:|di|misura|vale)?\s*(?=[+-]?\d)/gi,
+    (m,g)=>map[g.toLowerCase()]||map[g]||g);
+}
+function normalizeOcr(t){t=greekAngles(t);
   return t
     .replace(/[−–—]/g,"-").replace(/[“”]/g,'"').replace(/[‘’]/g,"'")
     .replace(/\b([XY])\s*[,._]?\s*[4aA]\b/g,"$1A")
@@ -628,7 +635,7 @@ function normalizeOcr(t){
     .replace(/\bA\s*B\b/g,"AB").replace(/\bA\s*C\b/g,"AC").replace(/\bB\s*C\b/g,"BC")
     .replace(/°\s+/g,"°");
 }
-function extractData(){
+function extractData(){$("trace").value=greekAngles($("trace").value);
   const t=normalizeOcr($("trace").value);let found=[];const pts={};
   const num="([+-]?\\d+(?:\\.\\d+)?)";
   // 1) XA = ... YA = ... (anche X_A, X(A))
