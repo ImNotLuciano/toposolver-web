@@ -368,8 +368,13 @@ function readTriangles(source){
   else for(const k of Object.keys(groups))for(const v of Object.keys(plain))if(!(v in groups[k]))groups[k][v]=plain[v];
   for(const k of Object.keys(groups).sort()){
     const l=Object.keys(groups[k]);if(l.length<2)continue;
-    const n=names.find(n=>l.every(v=>n.includes(v)));
-    const verts=n?n.split(""):l;if(verts.length===3)tris.push({verts,angs:groups[k]});
+    let n=names.find(n=>l.every(v=>n.includes(v)));
+    if(!n){let best=1;for(const c of names){const ov=l.filter(v=>c.includes(v)).length;if(ov>best){best=ov;n=c}}}
+    if(n&&l.length===3){
+      const missing=n.split("").filter(v=>!l.includes(v)),extra=l.filter(v=>!n.includes(v)),angs={...groups[k]};
+      extra.forEach((v,i)=>{if(missing[i]){angs[missing[i]]=angs[v];delete angs[v]}});
+      tris.push({verts:n.split(""),angs});
+    }else if(l.length===3)tris.push({verts:l,angs:groups[k]});
   }
   if(!tris.length)for(const line of t.split(/\n|;/)){
     const vm=line.match(/\b([A-Z]{3})\b\s*[:\-|]?\s*(.*)$/);
@@ -1113,7 +1118,7 @@ function ocrScore(text,confidence){
 }
 
 const GEMINI_PROXY="https://toposolver.vogliosoldi10078.workers.dev";
-const GEMINI_PROMPT="REGOLA TABELLE: trascrivi ogni tabella di angoli RIGA PER RIGA, una riga per triangolo nel formato TRIANGOLO MAC: M1=77,8008 gon; A1=71,4496 gon; C1=50,7446 gon (anche se sulla foto il triangolo è una colonna). Conserva i pedici numerici attaccati alla lettera (C3, B2: mai B=1=...), anche per gli angoli normali senza pedice scrivi A=... B=... C=... e scrivi l'unità (gon, grad, rad o gradi) dopo OGNI angolo. Scrivi il lato noto come AB=3517,00 m. Non usare LaTeX. Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon; scrivi SEMPRE l'unità dopo ogni angolo (gon, gradi o rad), anche nella riga DATI. Se è una triangolazione con tabella di angoli, trascrivi ogni riga come TRIANGOLO ABC: A=...gon B=...gon C=...gon e il lato noto come BASE AB=... m.";
+const GEMINI_PROMPT="REGOLA TABELLE: trascrivi ogni tabella di angoli RIGA PER RIGA, una riga per triangolo, con il nome del triangolo ESATTAMENTE come sul libro (es. BAP, non BAC) e la lettera di ogni angolo uguale al suo vertice, nel formato TRIANGOLO MAC: M1=77,8008 gon; A1=71,4496 gon; C1=50,7446 gon (anche se sulla foto il triangolo è una colonna). Conserva i pedici numerici attaccati alla lettera (C3, B2: mai B=1=...), anche per gli angoli normali senza pedice scrivi A=... B=... C=... e scrivi l'unità (gon, grad, rad o gradi) dopo OGNI angolo. Scrivi il lato noto come AB=3517,00 m. Non usare LaTeX. Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon; scrivi SEMPRE l'unità dopo ogni angolo (gon, gradi o rad), anche nella riga DATI. Se è una triangolazione con tabella di angoli, trascrivi ogni riga come TRIANGOLO ABC: A=...gon B=...gon C=...gon e il lato noto come BASE AB=... m.";
 
 
 let heicLib=null;
