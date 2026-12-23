@@ -801,8 +801,8 @@ function ocrScore(text,confidence){
     -(t.match(/[^\w\s=.,;+\-°'"()\/]/g)||[]).length*2;
 }
 
-const GEMINI_KEY_INTEGRATA="INCOLLA_QUI_LA_TUA_CHIAVE_GEMINI";
-const GEMINI_PROXY=""; // <-- incolla qui l'URL del tuo Cloudflare Worker, una volta sola
+const GEMINI_KEY_INTEGRATA="";
+const GEMINI_PROXY="https://toposolver.vogliosoldi10078.workers.dev";
 const GEMINI_PROMPT="Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon.";
 $("geminiKey").value=localStorage.getItem("toposolver_gemini_key")||"";
 $("geminiKey").onchange=e=>localStorage.setItem("toposolver_gemini_key",e.target.value.trim());
@@ -815,7 +815,7 @@ async function geminiReadPhoto(file){
   c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);
   c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
   const data=c.toDataURL("image/jpeg",0.92).split(",")[1];
-  const res=await fetch(GEMINI_PROXY||"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",{
+  const res=await fetch(GEMINI_PROXY||"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",{
     method:"POST",
     headers:Object.assign({"Content-Type":"application/json"},GEMINI_PROXY?{}:{"x-goog-api-key":key}),
     body:JSON.stringify({contents:[{parts:[{text:GEMINI_PROMPT},
