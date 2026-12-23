@@ -117,6 +117,8 @@ Promise.race([font,new Promise(r=>setTimeout(r,1500))]).then(()=>{
 <div class="step">2. Controlla i dati</div>
 <textarea id="data" spellcheck="false"></textarea>
 <p class="hint">Triangolo: <code>AB=120; AC=85; A=42</code> · angoli anche <code>A=42°30'15"</code>, <code>A=46.5gon</code>, <code>A=0.733rad</code>.<br>Costruzione: punti, <code>segment</code>, <code>line</code>, <code>ray</code>, <code>midpoint</code>, <code>perpendicular</code>, <code>circle</code>, <code>intersection</code>, <code>area</code>.</p>
+<div class="step">Incognite da ricavare</div>
+<textarea id="unknowns" spellcheck="false" placeholder="Es. coordinate di C; area; lati AB, AC"></textarea>
 <div class="step">3. Risoluzione automatica</div>
 <p class="hint">Non devi scegliere prima Carnot o seni: provo tutti i metodi applicabili.</p>
 <div class="step">4. Alla fine mostra</div>
@@ -696,6 +698,7 @@ function solveConstruction(source){
       }
       continue;
     }
+    if(m=cmd.match(/^([A-Z][1-9]?)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|rad|°)$/i)){scalars[m[1]]=parseFloat(m[2].replace(",","."));units[m[1]]=m[3];continue}
     throw new Error(`Comando non riconosciuto: ${cmd}`);
   }
   const segLengths=Object.entries(lines).filter(([,l])=>l.mode==="segment")
@@ -1001,7 +1004,22 @@ function normalizeOcr(t){t=greekAngles(t);
     .replace(/\bA\s*B\b/g,"AB").replace(/\bA\s*C\b/g,"AC").replace(/\bB\s*C\b/g,"BC")
     .replace(/°\s+/g,"°");
 }
-function extractData(){$("trace").value=greekAngles($("trace").value);
+function extractUnknowns(){
+  const t=$("trace").value;let list=[];
+  const g=t.match(/INCOGNITE\s*:\s*([^\n]+)/i);
+  if(g)list=g[1].split(/[;,]/).map(x=>x.trim()).filter(Boolean);
+  if(!list.length){
+    const low=t.toLowerCase();
+    for(const m of t.matchAll(/coordinate\s+(?:del\s+punto\s+|di\s+)?([A-Z])\b/g))list.push("coordinate di "+m[1]);
+    if(/\b(area|superficie)\b/.test(low))list.push("area");
+    if(/perimetro/.test(low))list.push("perimetro");
+    for(const m of t.matchAll(/distanza\s+([A-Z]{2})\b/g))list.push("distanza "+m[1]);
+    if(/elementi mancanti|lati mancanti/.test(low))list.push("elementi mancanti del triangolo");
+    if(/angoli compensati|compensazione/.test(low))list.push("angoli compensati");
+  }
+  $("unknowns").value=[...new Set(list)].join("; ");
+}
+function extractData(){extractUnknowns();$("trace").value=greekAngles($("trace").value);
   const t=normalizeOcr($("trace").value);let found=[];const pts={};
   const num="([+-]?\\d+(?:\\.\\d+)?)";
   // 1) XA = ... YA = ... (anche X_A, X(A))
@@ -1058,8 +1076,10 @@ function extractData(){$("trace").value=greekAngles($("trace").value);
     }else if(names.length>=3){
       found.push(`S=area(${names.join(",")})`);
     }
+    for(const m of t.matchAll(/(?<![A-Za-z0-9])([A-Z][1-9]?)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|grad|centesimali|°|rad|radianti)/gi))
+      found.push(m[1].toUpperCase()+"="+m[2]+m[3].replace(/grad|centesimali/i,"gon").replace(/radianti/i,"rad"));
     $("data").value=found.join("\n");
-    $("status").innerHTML=`<span class="ok">Coordinate riconosciute (${names.join(", ")}): ricavo lati, perimetro${names.length>=3?", superficie":""}${names.length===4?" e intersezione delle diagonali":""} dalle coordinate. Controlla i valori e conferma.</span>`;
+    $("status").innerHTML=`<span class="ok">Coordinate e angoli riconosciuti (${names.join(", ")}): ricavo lati, perimetro${names.length>=3?", superficie":""}${names.length===4?" e intersezione delle diagonali":""} dalle coordinate. Controlla i valori e conferma.</span>`;
     return;
   }
   const re=/\b(AB|AC|BC|XA|YA|XB|YB|Az|d|A|B|C)\s*=\s*(-?\d+(?:[.,]\d+)?\s*(?:°\s*\d+(?:[.,]\d+)?\s*['′]?\s*\d*(?:[.,]\d+)?\s*["″]?|gon|grad|centesimali|rad|radianti)?)/gi;
@@ -1130,7 +1150,7 @@ function ocrScore(text,confidence){
 }
 
 const GEMINI_PROXY="https://toposolver.vogliosoldi10078.workers.dev";
-const GEMINI_PROMPT="PEDICI: il numero piccolo accanto alla lettera fa parte del NOME dell'angolo. GIUSTO: B2=35,35 gon. SBAGLIATO: B=2. SBAGLIATO: B=2=35,35. NOMI: GIUSTO: TRIANGOLO BAP: B1=... gon; A1=... gon; P1=... gon e TRIANGOLO APN: A2=... gon; P2=... gon; N2=... gon. Usa i vertici dichiarati dal libro (mai BAC se è scritto BAP). COORDINATE: trascrivi sempre tutte le coordinate con il segno, anche se ci sono tabelle di angoli. REGOLA TABELLE: trascrivi ogni tabella di angoli RIGA PER RIGA, una riga per triangolo, con il nome del triangolo ESATTAMENTE come sul libro (es. BAP, non BAC) e la lettera di ogni angolo uguale al suo vertice, nel formato TRIANGOLO MAC: M1=77,8008 gon; A1=71,4496 gon; C1=50,7446 gon (anche se sulla foto il triangolo è una colonna). Conserva i pedici numerici attaccati alla lettera (C3, B2: mai B=1=...), anche per gli angoli normali senza pedice scrivi A=... B=... C=... e scrivi l'unità (gon, grad, rad o gradi) dopo OGNI angolo. Scrivi il lato noto come AB=3517,00 m. Non usare LaTeX. Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon; scrivi SEMPRE l'unità dopo ogni angolo (gon, gradi o rad), anche nella riga DATI. Se è una triangolazione con tabella di angoli, trascrivi ogni riga come TRIANGOLO ABC: A=...gon B=...gon C=...gon e il lato noto come BASE AB=... m.";
+const GEMINI_PROMPT="PEDICI: il numero piccolo accanto alla lettera fa parte del NOME dell'angolo. GIUSTO: B2=35,35 gon. SBAGLIATO: B=2. SBAGLIATO: B=2=35,35. NOMI: GIUSTO: TRIANGOLO BAP: B1=... gon; A1=... gon; P1=... gon e TRIANGOLO APN: A2=... gon; P2=... gon; N2=... gon. Usa i vertici dichiarati dal libro (mai BAC se è scritto BAP). COORDINATE: trascrivi sempre tutte le coordinate con il segno, anche se ci sono tabelle di angoli. REGOLA TABELLE: trascrivi ogni tabella di angoli RIGA PER RIGA, una riga per triangolo, con il nome del triangolo ESATTAMENTE come sul libro (es. BAP, non BAC) e la lettera di ogni angolo uguale al suo vertice, nel formato TRIANGOLO MAC: M1=77,8008 gon; A1=71,4496 gon; C1=50,7446 gon (anche se sulla foto il triangolo è una colonna). Conserva i pedici numerici attaccati alla lettera (C3, B2: mai B=1=...), anche per gli angoli normali senza pedice scrivi A=... B=... C=... e scrivi l'unità (gon, grad, rad o gradi) dopo OGNI angolo. Scrivi il lato noto come AB=3517,00 m. Non usare LaTeX. Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga INCOGNITE: con tutto cio che la richiesta finale chiede di calcolare (es. INCOGNITE: coordinate di C; distanza MN; area), e una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon; scrivi SEMPRE l'unità dopo ogni angolo (gon, gradi o rad), anche nella riga DATI. Se è una triangolazione con tabella di angoli, trascrivi ogni riga come TRIANGOLO ABC: A=...gon B=...gon C=...gon e il lato noto come BASE AB=... m.";
 
 
 let heicLib=null;
