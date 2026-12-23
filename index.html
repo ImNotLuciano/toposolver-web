@@ -154,7 +154,7 @@ function solveMethod(v,method){
       const sub={};[triKeys[i],triKeys[j],triKeys[k]].forEach(key=>sub[key]=v[key]);
       try{for(const c of solveMethod(sub,method)){
         if(!triKeys.every(key=>Math.abs(c.values[key]-v[key])<=2e-3*Math.max(1,Math.abs(v[key]))))continue;
-        const sig=JSON.stringify(["AB","AC","BC"].map(key=>+c.values[key].toFixed(6)));
+        const sig=JSON.stringify(["AB","AC","BC"].map(key=>+c.values[key].toFixed(3)));
         if(!seen.has(sig)){seen.add(sig);out.push(c)}
       }}catch(e){}
     }
