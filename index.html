@@ -676,47 +676,89 @@ function extractData(){
 $("extract").onclick=extractData;
 $("photoBtn").onclick=()=>$("photo").click();
 
-async function preprocessPhoto(file){
+
+async function photoVariant(file,mode){
   const bmp=await createImageBitmap(file);
-  const scale=Math.min(3,Math.max(1,3200/Math.max(bmp.width,bmp.height)));
-  const c=document.createElement("canvas");
-  c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);
+  // Ingrandisci finché il lato lungo è ~3400px: i pedici diventano leggibili
+  const scale=Math.min(4,Math.max(1,3400/Math.max(bmp.width,bmp.height)));
+  const W=Math.round(bmp.width*scale),H=Math.round(bmp.height*scale);
+  const c=document.createElement("canvas");c.width=W;c.height=H;
   const x=c.getContext("2d",{willReadFrequently:true});
-  x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);
+  x.fillStyle="#fff";x.fillRect(0,0,W,H);
   x.imageSmoothingEnabled=true;x.imageSmoothingQuality="high";
-  x.drawImage(bmp,0,0,c.width,c.height);
-  const img=x.getImageData(0,0,c.width,c.height),d=img.data;
-  let sum=0;const gray=new Uint8Array(c.width*c.height);
-  for(let i=0,j=0;i<d.length;i+=4,j++){gray[j]=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];sum+=gray[j]}
-  const mean=sum/gray.length;
-  for(let i=0,j=0;i<d.length;i+=4,j++){
-    // contrasto forte + soglia morbida intorno alla media: testo nero su bianco
-    let v=(gray[j]-mean)*1.6+128;
-    v=v<90?0:v>205?255:v;
-    d[i]=d[i+1]=d[i+2]=v;d[i+3]=255;
+  x.drawImage(bmp,0,0,W,H);
+  const img=x.getImageData(0,0,W,H),d=img.data,gray=new Float32Array(W*H);
+  for(let i=0,j=0;i<d.length;i+=4,j++)gray[j]=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+  const out=new Uint8ClampedArray(d.length);
+  if(mode==="adaptive"){
+    // Soglia adattiva locale: ogni pixel confrontato con la media del suo intorno
+    const R=Math.max(12,Math.round(W/60)),integral=new Float64Array((W+1)*(H+1));
+    for(let yy=0;yy<H;yy++){let row=0;for(let xx=0;xx<W;xx++){row+=gray[yy*W+xx];
+      integral[(yy+1)*(W+1)+xx+1]=integral[yy*(W+1)+xx+1]+row}}
+    const sum=(x0,y0,x1,y1)=>integral[y1*(W+1)+x1]-integral[y0*(W+1)+x1]-integral[y1*(W+1)+x0]+integral[y0*(W+1)+x0];
+    for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++){
+      const x0=Math.max(0,xx-R),x1=Math.min(W,xx+R),y0=Math.max(0,yy-R),y1=Math.min(H,yy+R);
+      const mean=sum(x0,y0,x1,y1)/((x1-x0)*(y1-y0));
+      const v=gray[yy*W+xx]<mean-14?0:255,o=(yy*W+xx)*4;
+      out[o]=out[o+1]=out[o+2]=v;out[o+3]=255;
+    }
+  }else{
+    // Scala di grigi con contrasto e nitidezza (unsharp leggero)
+    let mn=255,mx=0;for(const g of gray){if(g<mn)mn=g;if(g>mx)mx=g}
+    const range=Math.max(1,mx-mn);
+    for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++){
+      const j=yy*W+xx;let v=(gray[j]-mn)/range*255;
+      if(mode==="sharp"&&xx>0&&yy>0&&xx<W-1&&yy<H-1){
+        const blur=(gray[j-1]+gray[j+1]+gray[j-W]+gray[j+W])/4;
+        v=v+(v-(blur-mn)/range*255)*0.9;
+      }
+      const o=j*4;out[o]=out[o+1]=out[o+2]=Math.max(0,Math.min(255,v));out[o+3]=255;
+    }
   }
-  x.putImageData(img,0,0);
+  img.data.set(out);x.putImageData(img,0,0);
   return await new Promise(r=>c.toBlob(r,"image/png"));
+}
+function ocrScore(text,confidence){
+  const t=normalizeOcr(text);
+  return (confidence||0)
+    +(t.match(/\b[XY][A-FP]\s*=/g)||[]).length*18
+    +(t.match(/\b(AB|AC|BC)\s*=/g)||[]).length*14
+    +(t.match(/[+-]?\d+[.,]\d+/g)||[]).length*6
+    +(t.match(/\d/g)||[]).length*0.4
+    -(t.match(/[^\w\s=.,;+\-°'"()\/]/g)||[]).length*2;
 }
 $("photo").onchange=async e=>{
   const file=e.target.files[0];if(!file)return;
-  $("status").textContent="OCR in corso… preparo la foto (contrasto e ingrandimento).";
+  $("status").textContent="Leggo la foto… preparo tre versioni pulite dell'immagine.";
   try{
+    // 1) Motore OCR nativo del browser, se disponibile (molto preciso su Android/Chrome)
+    if("TextDetector" in window){
+      try{
+        const bmp=await createImageBitmap(file);
+        const blocks=await new TextDetector().detect(bmp);
+        const text=blocks.map(b=>b.rawValue).join("\n");
+        if(ocrScore(text,80)>60){$("trace").value=normalizeOcr(text).trim();extractData();return}
+      }catch(err){}
+    }
     if(!window.Tesseract)await new Promise((res,rej)=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});
-    const clean=await preprocessPhoto(file);
-    const opts={tessedit_pageseg_mode:"6",preserve_interword_spaces:"1",
-      logger:msg=>{if(msg.status==="recognizing text")$("status").textContent=`OCR ${Math.round(msg.progress*100)}%…`}};
-    // Due letture: foto pulita e originale; tengo quella con più numeri riconosciuti
-    const score=t=>(t.match(/\d/g)||[]).length+(t.match(/[A-Z]\s*=/g)||[]).length*5;
-    const r1=await Tesseract.recognize(clean,"ita+eng",opts);
-    let best=r1.data.text;
-    if(score(best)<25){
-      const r2=await Tesseract.recognize(file,"ita+eng",opts);
-      if(score(r2.data.text)>score(best))best=r2.data.text;
+    // 2) Tre letture su tre pulizie diverse; tengo la migliore per confidenza e dati riconosciuti
+    const variants=["adaptive","sharp","gray"];
+    let best="",bestScore=-1;
+    for(let i=0;i<variants.length;i++){
+      $("status").textContent=`Leggo la foto… lettura ${i+1} di ${variants.length}`;
+      const img=await photoVariant(file,variants[i]);
+      const {data}=await Tesseract.recognize(img,"ita+eng",{
+        tessedit_pageseg_mode:"6",preserve_interword_spaces:"1",
+        logger:msg=>{if(msg.status==="recognizing text")
+          $("status").textContent=`Leggo la foto… lettura ${i+1} di ${variants.length} (${Math.round(msg.progress*100)}%)`}});
+      const sc=ocrScore(data.text,data.confidence);
+      if(sc>bestScore){bestScore=sc;best=data.text}
+      if(bestScore>170)break; // lettura già ottima: non serve continuare
     }
     $("trace").value=normalizeOcr(best).trim();extractData();
   }catch(err){$("status").innerHTML='<span class="error">OCR non riuscito: controlla la connessione o scrivi la traccia a mano.</span>'}
 };
+
 
 function downloadBlob(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
 $("png").onclick=()=>{
