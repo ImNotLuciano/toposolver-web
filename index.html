@@ -281,6 +281,10 @@ function forwardIntersection(v){
     steps,summary:[`C = (${fmt(C[0])}; ${fmt(C[1])}) m`,`AB = ${fmt(AB)} m`,`AC = ${fmt(AC)} m`,`BC = ${fmt(BC)} m`]};
 }
 function solveAll(v){
+  if(v.XA!==undefined&&v.YA!==undefined&&v.XB!==undefined&&v.YB!==undefined&&v.A!==undefined&&v.B!==undefined){
+    try{return [{method:"Intersezione in avanti",cases:[forwardIntersection(v)],error:""}]}
+    catch(e){return [{method:"Intersezione in avanti",cases:[],error:e.message}]}
+  }
   const methods=["Teorema di Carnot","Teorema dei seni","Somma degli angoli","Coordinate"],by={};
   for(const method of methods){try{by[method]={method,cases:solveMethod(v,method),error:""}}catch(e){by[method]={method,cases:[],error:e.message}}}
   const original={};for(const k of ["AB","AC","BC","A","B","C"])if(k in v)original[k]=v[k];
