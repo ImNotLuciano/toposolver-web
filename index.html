@@ -571,32 +571,102 @@ $("unit").onchange=()=>{if(autoResults.length||constructionCase)render();else dr
 $("tabSolution").onclick=()=>{$("solutionPane").hidden=false;$("tablePane").hidden=true;$("tabSolution").classList.add("active");$("tabTable").classList.remove("active")};
 $("tabTable").onclick=()=>{$("solutionPane").hidden=true;$("tablePane").hidden=false;$("tabTable").classList.add("active");$("tabSolution").classList.remove("active")};
 $("newExercise").onclick=()=>{$("trace").value="";$("data").value="";autoResults=[];constructionCase=null;plain="";$("filter").innerHTML="<option>Prima risolvi in automatico</option>";$("filter").disabled=true;$("summary").innerHTML="<b>RIASSUNTO</b>\nNuovo esercizio: carica una foto o scrivi la traccia.";$("solution").innerHTML="";$("table").innerHTML="";progress=1;draw()};
-function extractData(){
-  const t=$("trace").value;let found=[];
-  const coord=/\b([A-Z])\s*[:=]?\s*\(?\s*X\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:m)?\s*[,; ]+\s*Y\s*=\s*([+-]?\d+(?:[.,]\d+)?)/gi;let m;
-  const pts={};while((m=coord.exec(t)))pts[m[1]]=[m[2].replace(",","."),m[3].replace(",",".")];
-  if(Object.keys(pts).length>=3){const names=Object.keys(pts);
-    found=names.map(n=>`${n}=(${pts[n][0]},${pts[n][1]})`);
-    for(let i=0;i<names.length;i++){const a=names[i],b=names[(i+1)%names.length];found.push(`${a}${b}=segment(${a},${b})`)}
-    if(names.length===4){found.push(`AC=segment(${names[0]},${names[2]})`,`BD=segment(${names[1]},${names[3]})`,`P=intersection(AC,BD)`,`S=area(${names.join(",")})`)}
-  }else{
-    const re=/\b(AB|AC|BC|XA|YA|XB|YB|Az|d|A|B|C)\s*=\s*(-?\d+(?:[.,]\d+)?\s*(?:°\s*\d+(?:[.,]\d+)?\s*['′]?\s*\d*(?:[.,]\d+)?\s*["″]?|gon|rad)?)/gi;
-    while((m=re.exec(t)))found.push(`${m[1]}=${m[2].trim()}`);
-  }
-  if(found.length){$("data").value=found.join(found.length>4?"\n":"; ");$("status").innerHTML='<span class="ok">Dati estratti: controllali e conferma.</span>'}
-  else $("status").innerHTML='<span class="error">Non ho riconosciuto dati nella traccia: scrivili nel riquadro 2.</span>';
+
+function normalizeOcr(t){
+  return t
+    .replace(/[−–—]/g,"-").replace(/[“”]/g,'"').replace(/[‘’]/g,"'")
+    .replace(/\bX\s*[_ ]?\s*([A-Z])\b/g,"X$1").replace(/\bY\s*[_ ]?\s*([A-Z])\b/g,"Y$1")
+    .replace(/([0-9])[Oo]([0-9])/g,"$10$2").replace(/([0-9])[lI|]([0-9])/g,"$11$2")
+    .replace(/([0-9])\s*[.,]\s*([0-9])/g,"$1.$2")
+    .replace(/\bA\s*B\b/g,"AB").replace(/\bA\s*C\b/g,"AC").replace(/\bB\s*C\b/g,"BC")
+    .replace(/°\s+/g,"°");
 }
+function extractData(){
+  const t=normalizeOcr($("trace").value);let found=[];const pts={};
+  const num="([+-]?\\d+(?:\\.\\d+)?)";
+  // 1) XA = ... YA = ... (anche X_A, X(A))
+  const xy=new RegExp("\\b([XY])\\s*\\(?\\s*([A-Z])\\s*\\)?\\s*=\\s*"+num,"g");let m;
+  const coords={};
+  while((m=xy.exec(t))){coords[m[2]]=coords[m[2]]||{};coords[m[2]][m[1]]=m[3]}
+  for(const [n,c] of Object.entries(coords))if(c.X!==undefined&&c.Y!==undefined)pts[n]=[c.X,c.Y];
+  // 2) A: X = ... Y = ...  /  A (X=..., Y=...)
+  const c1=new RegExp("\\b([A-Z])\\b[^\\n]{0,24}?X\\s*=\\s*"+num+"[^\\n]{0,24}?Y\\s*=\\s*"+num,"g");
+  while((m=c1.exec(t)))pts[m[1]]=[m[2],m[3]];
+  // 3) A = (330.56, 429.80) / A (330.56; 429.80) / coordinate di A: ...
+  const c2=new RegExp("\\b([A-Z])\\s*(?:=|:)?\\s*\\(\\s*"+num+"\\s*[,; ]\\s*"+num+"\\s*\\)","g");
+  while((m=c2.exec(t)))if(!pts[m[1]])pts[m[1]]=[m[2],m[3]];
+  // 4) Tabella: riga "A  +330.56  +429.80" (anche con m)
+  for(const line of t.split("\n")){
+    const mm=line.match(new RegExp("^\\s*([A-Z])\\b[^0-9+-]*"+num+"\\s*(?:m)?\\s+[,;]?\\s*"+num));
+    if(mm&&!pts[mm[1]])pts[mm[1]]=[mm[2],mm[3]];
+  }
+  const names=Object.keys(pts).sort();
+  if(names.length>=2){
+    // Problema con sole coordinate: ricavo lati, perimetro, area e intersezioni
+    found=names.map(n=>`${n}=(${pts[n][0]},${pts[n][1]})`);
+    for(let i=0;i<names.length;i++){const a=names[i],b=names[(i+1)%names.length];
+      if(names.length>2||i===0)found.push(`${a}${b}=segment(${a},${b})`)}
+    if(names.length===4){
+      found.push(`AC=segment(${names[0]},${names[2]})`,`BD=segment(${names[1]},${names[3]})`,
+        `P=intersection(AC,BD)`,`S=area(${names.join(",")})`);
+    }else if(names.length>=3){
+      found.push(`S=area(${names.join(",")})`);
+    }
+    $("data").value=found.join("\n");
+    $("status").innerHTML=`<span class="ok">Coordinate riconosciute (${names.join(", ")}): ricavo lati, perimetro${names.length>=3?", superficie":""}${names.length===4?" e intersezione delle diagonali":""} dalle coordinate. Controlla i valori e conferma.</span>`;
+    return;
+  }
+  const re=/\b(AB|AC|BC|XA|YA|XB|YB|Az|d|A|B|C)\s*=\s*(-?\d+(?:[.,]\d+)?\s*(?:°\s*\d+(?:[.,]\d+)?\s*['′]?\s*\d*(?:[.,]\d+)?\s*["″]?|gon|rad)?)/gi;
+  while((m=re.exec(t)))found.push(`${m[1]}=${m[2].trim()}`);
+  if(found.length){$("data").value=found.join(found.length>4?"\n":"; ");$("status").innerHTML='<span class="ok">Dati estratti: controllali e conferma.</span>'}
+  else $("status").innerHTML='<span class="error">Non ho riconosciuto dati nella traccia: controlla la foto o scrivi i dati nel riquadro 2.</span>';
+}
+
 $("extract").onclick=extractData;
 $("photoBtn").onclick=()=>$("photo").click();
+
+async function preprocessPhoto(file){
+  const bmp=await createImageBitmap(file);
+  const scale=Math.min(3,Math.max(1,2200/Math.max(bmp.width,bmp.height)));
+  const c=document.createElement("canvas");
+  c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);
+  const x=c.getContext("2d",{willReadFrequently:true});
+  x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);
+  x.imageSmoothingEnabled=true;x.imageSmoothingQuality="high";
+  x.drawImage(bmp,0,0,c.width,c.height);
+  const img=x.getImageData(0,0,c.width,c.height),d=img.data;
+  let sum=0;const gray=new Uint8Array(c.width*c.height);
+  for(let i=0,j=0;i<d.length;i+=4,j++){gray[j]=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];sum+=gray[j]}
+  const mean=sum/gray.length;
+  for(let i=0,j=0;i<d.length;i+=4,j++){
+    // contrasto forte + soglia morbida intorno alla media: testo nero su bianco
+    let v=(gray[j]-mean)*1.9+128;
+    v=v<110?0:v>190?255:v;
+    d[i]=d[i+1]=d[i+2]=v;d[i+3]=255;
+  }
+  x.putImageData(img,0,0);
+  return await new Promise(r=>c.toBlob(r,"image/png"));
+}
 $("photo").onchange=async e=>{
   const file=e.target.files[0];if(!file)return;
-  $("status").textContent="OCR in corso… la prima volta scarica il motore di lettura.";
+  $("status").textContent="OCR in corso… preparo la foto (contrasto e ingrandimento).";
   try{
     if(!window.Tesseract)await new Promise((res,rej)=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});
-    const {data}=await Tesseract.recognize(file,"ita+eng",{logger:msg=>{if(msg.status==="recognizing text")$("status").textContent=`OCR ${Math.round(msg.progress*100)}%…`}});
-    $("trace").value=data.text.trim();extractData();
+    const clean=await preprocessPhoto(file);
+    const opts={tessedit_pageseg_mode:"6",preserve_interword_spaces:"1",
+      logger:msg=>{if(msg.status==="recognizing text")$("status").textContent=`OCR ${Math.round(msg.progress*100)}%…`}};
+    // Due letture: foto pulita e originale; tengo quella con più numeri riconosciuti
+    const score=t=>(t.match(/\d/g)||[]).length+(t.match(/[A-Z]\s*=/g)||[]).length*5;
+    const r1=await Tesseract.recognize(clean,"ita+eng",opts);
+    let best=r1.data.text;
+    if(score(best)<25){
+      const r2=await Tesseract.recognize(file,"ita+eng",opts);
+      if(score(r2.data.text)>score(best))best=r2.data.text;
+    }
+    $("trace").value=normalizeOcr(best).trim();extractData();
   }catch(err){$("status").innerHTML='<span class="error">OCR non riuscito: controlla la connessione o scrivi la traccia a mano.</span>'}
 };
+
 function downloadBlob(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
 $("png").onclick=()=>{
   const svg=$("drawing"),xml=new XMLSerializer().serializeToString(svg),img=new Image();
