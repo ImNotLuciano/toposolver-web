@@ -303,7 +303,7 @@ function solveConstruction(source){
   const commands=source.split(/\n|;/).map(x=>x.split("#")[0].trim()).filter(Boolean);
   for(const cmd of commands){
     let m;
-    if(m=cmd.match(/^([A-Za-z]\w*)\s*=\s*\(\s*(-?\d+(?:[.,]\d+)?)\s*[,;]\s*(-?\d+(?:[.,]\d+)?)\s*\)$/)){
+    if(m=cmd.match(/^([A-Za-z]\w*)\s*=\s*\(\s*([+-]?\d+(?:[.,]\d+)?)\s*[,;]\s*([+-]?\d+(?:[.,]\d+)?)\s*\)$/)){
       points[m[1]]=[parseFloat(m[2].replace(",",".")),parseFloat(m[3].replace(",","."))];
       steps.push(`DATO INIZIALE: ${m[1]} = ${pt(points[m[1]])} m`);continue;
     }
