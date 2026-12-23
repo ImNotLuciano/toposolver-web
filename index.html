@@ -237,12 +237,12 @@ function forwardIntersection(v){
   const dx=B[0]-A[0],dy=B[1]-A[1],AB=Math.hypot(dx,dy);
   const azAB=(Math.atan2(dx,dy)*180/Math.PI+360)%360;
   const gamma=180-alpha-beta;
-  const AC=AB*Math.sin(R(beta))/Math.sin(R(gamma));
-  const BC=AB*Math.sin(R(alpha))/Math.sin(R(gamma));
+  const AC=AB*sin(beta))/sin(gamma));
+  const BC=AB*sin(alpha))/sin(gamma));
   const azAC=(azAB-alpha+360)%360; // C a sinistra guardando da A verso B
-  const C=[A[0]+AC*Math.sin(R(azAC)),A[1]+AC*Math.cos(R(azAC))];
+  const C=[A[0]+AC*sin(azAC)),A[1]+AC*cos(azAC))];
   const azBC=(azAB+180+beta)%360;
-  const C2=[B[0]+BC*Math.sin(R(azBC)),B[1]+BC*Math.cos(R(azBC))];
+  const C2=[B[0]+BC*sin(azBC)),B[1]+BC*cos(azBC))];
   const gon=x=>fmt(x*200/180)+" gon";
   const steps=[
     "PASSAGGIO 1 — distanza AB e azimut (AB) dalle coordinate",
