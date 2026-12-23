@@ -801,12 +801,13 @@ function ocrScore(text,confidence){
     -(t.match(/[^\w\s=.,;+\-°'"()\/]/g)||[]).length*2;
 }
 
+const GEMINI_KEY_INTEGRATA="INCOLLA_QUI_LA_TUA_CHIAVE_GEMINI";
 const GEMINI_PROXY=""; // <-- incolla qui l'URL del tuo Cloudflare Worker, una volta sola
 const GEMINI_PROMPT="Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: con tutti i valori numerici in formato XA=+2410,70; YA=-1074,36; α=76,1978 gon.";
 $("geminiKey").value=localStorage.getItem("toposolver_gemini_key")||"";
 $("geminiKey").onchange=e=>localStorage.setItem("toposolver_gemini_key",e.target.value.trim());
 async function geminiReadPhoto(file){
-  const key=($("geminiKey").value||"").trim();
+  const key=($("geminiKey").value||"").trim()||(GEMINI_KEY_INTEGRATA.startsWith("INCOLLA")?"":GEMINI_KEY_INTEGRATA);
   if(!key&&!GEMINI_PROXY)return null;
   const bmp=await createImageBitmap(file);
   const scale=Math.min(1,2400/Math.max(bmp.width,bmp.height));
