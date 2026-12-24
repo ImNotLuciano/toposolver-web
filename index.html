@@ -2130,7 +2130,7 @@ function translateAll(){
     const p=n.parentElement;if(!p||["TEXTAREA","INPUT","SCRIPT","STYLE","SVG"].includes(p.tagName))return NodeFilter.FILTER_REJECT;
     return NodeFilter.FILTER_ACCEPT}});
   const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
-  for(const n of nodes){let t=n.nodeValue;for(const[a,b]of pairs)t=t.split(a).join(b);if(t!==n.nodeValue)n.nodeValue=t}
+  for(const n of nodes){if(n.__tr===n.nodeValue)continue;let t=n.nodeValue;for(const[a,b]of pairs)t=t.split(a).join(b);n.nodeValue=t;n.__tr=t}
 }
 const __obs=new MutationObserver(()=>{__obs.disconnect();translateAll();__obs.observe(document.body,{childList:true,subtree:true,characterData:true})});
 __obs.observe(document.body,{childList:true,subtree:true,characterData:true});
