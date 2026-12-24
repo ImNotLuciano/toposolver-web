@@ -910,7 +910,7 @@ function draw(){
         let a1=Math.atan2(-(q[1]-p[1]),q[0]-p[0]),a2=Math.atan2(-(r[1]-p[1]),r[0]-p[0]);
         let d=a2-a1;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
         const sweep=$("sense").value==="orario"?1:0,rr=34*stage(progress,.55,.92);
-        if(rr>2){const sx=X(p)+rr*Math.cos(a1),sy=Y(p)+rr*Math.sin(a1),ex=X(p)+rr*Math.cos(a2),ey=Y(p)+rr*Math.sin(a2);
+        if(rr>2){const swap=(sweep===1)!==(d>0),b1=swap?a2:a1,b2=swap?a1:a2;const sx=X(p)+rr*Math.cos(b1),sy=Y(p)+rr*Math.sin(b1),ex=X(p)+rr*Math.cos(b2),ey=Y(p)+rr*Math.sin(b2);
           html+=`<path d="M ${sx} ${sy} A ${rr} ${rr} 0 0 ${sweep} ${ex} ${ey}" fill="none" stroke="#c2410c" stroke-width="2.4" marker-end="url(#arrow)"/>`;
           const mid=a1+d/2,lx=X(p)+76*Math.cos(mid),ly=Y(p)+76*Math.sin(mid);
           html+=`<rect x="${lx-50}" y="${ly-23}" width="100" height="40" rx="8" fill="white" fill-opacity=".88" stroke="#fdba74"/><text x="${lx}" y="${ly-6}" text-anchor="middle" font-weight="800" fill="#c2410c">${greek[i]}</text><text x="${lx}" y="${ly+12}" text-anchor="middle" font-weight="800" fill="#c2410c">${esc(dms(V["ABC"[i]]))}</text>`}});
@@ -940,7 +940,7 @@ function draw(){
           const from=dir(ccw?next:prev),ang=((dir(ccw?prev:next)-from)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
           const r=Math.min(26,.3*dist(p,prev)*scale,.3*dist(p,next)*scale);if(r<4||ang<1e-6)return;
           const at=(t,d)=>[X(p)+d*Math.cos(t),Y(p)-d*Math.sin(t)],s0=at(from,r),s1=at(from+ang,r),m=at(from+ang/2,r+30);
-          html+=`<path d="M ${s0} A ${r} ${r} 0 ${ang>Math.PI?1:0} 0 ${s1}" fill="none" stroke="#c2410c" stroke-width="2"/>`;
+          const cw=$("sense").value==="orario";html+=`<path d="M ${cw?s1:s0} A ${r} ${r} 0 ${ang>Math.PI?1:0} ${cw?1:0} ${cw?s0:s1}" fill="none" stroke="#c2410c" stroke-width="2" marker-end="url(#arrow)"/>`;
           tag(m[0],m[1],dms(ang*180/Math.PI),"#c2410c");
         });
       }
