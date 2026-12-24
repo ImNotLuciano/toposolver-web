@@ -973,7 +973,7 @@ $("solve").onclick=()=>{
     }else if(/\b(segment|line|ray|circle|midpoint|perpendicular|intersection|area|polygon_area)\s*\(/i.test(source)||/^\s*[A-Za-z]\w*\s*=\s*\(/m.test(source)){
       constructionCase=solveConstruction(source);
       $("filter").innerHTML="<option>Solo Intersezioni geometriche</option>";$("filter").disabled=false;
-    }else if(declaredVertices($("trace").value).length>3){
+    }else if(declaredVertices($("trace").value).length>3||uniq([...source.matchAll(/\b([A-Z]{2})\s*=\s*[+-]?\d+(?:[.,]\d+)?\s*m\b/g)].flatMap(m=>[...m[1]])).length>3){
       const c=solvePolygon(source);
       autoResults=[{method:"Poligono "+declaredVertices($("trace").value).join(""),cases:[c],error:""}];
       $("filter").innerHTML="<option>Solo Poligono</option>";$("filter").disabled=false;
@@ -1073,7 +1073,8 @@ function vertexProblems(data,trace){
 }
 // Poligono con più di 3 vertici (es. AEBF): lati e angoli interni, o coordinate
 function solvePolygon(source){
-  const verts=declaredVertices($("trace").value);
+  let verts=declaredVertices($("trace").value);
+  if(verts.length<4){const seen=[];for(const m of source.matchAll(/\b([A-Z]{2})\s*=/g))for(const c of m[1])if(!seen.includes(c))seen.push(c);if(seen.length>verts.length)verts=seen}
   if(verts.length<4)throw new Error("Servono almeno quattro vertici dichiarati nella traccia.");
   const sides={},angles={};
   for(const m of source.matchAll(/\b([A-Z]{2})\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m\b/g))sides[m[1]]=parseFloat(m[2].replace(",","."));
@@ -1112,11 +1113,11 @@ function solvePolygon(source){
   const area=Math.abs(area2)/2;
   steps.push(`PASSAGGIO — perimetro e superficie ${verts.join("")}\nPerché possiamo farlo: conosciamo tutti i vertici in ordine.\nFormula base: S = |Σ (Xᵢ·Yᵢ₊₁ − Xᵢ₊₁·Yᵢ)| / 2 (formula di Gauss)\nRisultato: perimetro = ${fmt(per)} m; S = ${fmt(area)} m²`);
   results.push(`Perimetro = ${fmt(per)} m`,`S = ${fmt(area)} m²`);
-  if(/diagonal|intersez/i.test($("trace").value)&&n===4){
-    const d1=Math.hypot(pts[verts[2]][0]-pts[verts[0]][0],pts[verts[2]][1]-pts[verts[0]][1]);
-    const d2=Math.hypot(pts[verts[3]][0]-pts[verts[1]][0],pts[verts[3]][1]-pts[verts[1]][1]);
-    lines.push({name:verts[0]+verts[2],p1:pts[verts[0]],p2:pts[verts[2]]},{name:verts[1]+verts[3],p1:pts[verts[1]],p2:pts[verts[3]]});
-    results.push(`${verts[0]}${verts[2]} = ${fmt(d1)} m`,`${verts[1]}${verts[3]} = ${fmt(d2)} m`);
+  if(/diagonal/i.test($("trace").value)){
+    for(let i=0;i<n;i++)for(let j=i+2;j<n;j++){if(i===0&&j===n-1)continue;
+      const d=Math.hypot(pts[verts[j]][0]-pts[verts[i]][0],pts[verts[j]][1]-pts[verts[i]][1]);
+      lines.push({name:verts[i]+verts[j],p1:pts[verts[i]],p2:pts[verts[j]]});
+      results.push(`${verts[i]}${verts[j]} = ${fmt(d)} m`)}
   }
   return {kind:"polygon",points:pts,lines,circles:[],polygons:[{name:verts.join(""),labels:verts,vertices:verts.map(v=>pts[v])}],derived:[],steps,results,
     summary:[`Poligono ${verts.join("")}`,`Perimetro = ${fmt(per)} m`,`S = ${fmt(area)} m²`]};
@@ -1551,7 +1552,7 @@ async function geminiReadPhotos(files){
   catch(e){throw new Error("Gemini ha risposto in formato non valido, riprova con la foto più dritta e vicina.")}
 }
 $("photo").onchange=async e=>{
-  const files=[...e.target.files].slice(0,4);if(!files.length)return;
+  const files=[...e.target.files];if(!files.length)return;
   $("photoBtn").disabled=true;$("photoBtn").textContent="⏳ Lettura foto in corso…";
   try{
     const ready=[];
