@@ -1057,6 +1057,8 @@ async function solveWithAI(reason){
     try{c=geminiCaseFromPlan(plan)}
     catch(e){c={points:{},lines:[],circles:[],polygons:[],derived:[],results:plan.risultati,
       steps:(plan.passaggi||[]).map(p=>`PASSAGGIO — ${p.titolo||"calcolo"}\nPerché possiamo farlo: ${p.perche||""}\nFormula base: ${p.formula||""}\nSostituzione: ${p.sostituzione||""}\nRisultato: ${p.risultato||""}`)}}
+    if(!agree&&(prevCase||prevResults.length)){constructionCase=prevCase;autoResults=prevResults;progress=1;render();
+      $("status").innerHTML='<span class="error">ATTENZIONE: il controllo Gemini non conferma la correzione. Tengo la risoluzione e il disegno di TopoSolver.</span>';return}
     const warning=agree?"Due calcoli di Gemini coincidono. Non è una verifica di TopoSolver: ricontrolla i passaggi.":"ATTENZIONE: il controllo non conferma questi risultati. Non considerarli corretti senza rifare i calcoli.";
     if(!Object.keys(c.points||{}).length){const old=prevCase||prevResults.flatMap(r=>r.cases)[0];if(old){c.points=old.points;c.lines=old.lines;c.circles=old.circles;c.polygons=old.polygons}}
     constructionCase={...c,summary:["Metodo: Gemini (intelligenza artificiale)",plan.metodo||"",warning,"Risultati:",...c.results]};
