@@ -87,6 +87,33 @@ body.dark #drawing{background:rgba(10,10,10,.94)}
 #funFact{font-family:"Playfair Display",serif;font-style:italic;font-size:1.05rem;color:var(--muted);min-height:1.6em;margin:2px 0 12px}
 #funFact::after{content:"▍";animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
+/* Liquid Glass iOS vero: vetro trasparente, rifrazione ai bordi, sfondo vivo */
+:root{--glass:rgba(255,255,255,.18);--glass2:rgba(255,255,255,.28);--line:rgba(255,255,255,.55)}
+body.dark{--glass:rgba(255,255,255,.08);--glass2:rgba(255,255,255,.14);--line:rgba(255,255,255,.32)}
+body{background:
+ radial-gradient(600px 420px at 15% 10%,rgba(0,0,0,.55),transparent 65%),
+ radial-gradient(520px 520px at 88% 22%,rgba(120,120,120,.5),transparent 65%),
+ radial-gradient(700px 500px at 65% 95%,rgba(0,0,0,.4),transparent 65%),
+ linear-gradient(140deg,#fff,#cfcfcf 55%,#f5f5f5);
+ background-attachment:fixed}
+body.dark{background:
+ radial-gradient(600px 420px at 15% 10%,rgba(255,255,255,.35),transparent 65%),
+ radial-gradient(520px 520px at 88% 22%,rgba(160,160,160,.3),transparent 65%),
+ radial-gradient(700px 500px at 65% 95%,rgba(255,255,255,.22),transparent 65%),
+ linear-gradient(140deg,#000,#1c1c1c 55%,#050505);
+ background-attachment:fixed}
+.card,.pill,.summary,pre,.steps,.selfcheck,.toolbar,button,textarea,select,.selfcheck input{
+ backdrop-filter:blur(14px) saturate(200%) brightness(1.08);
+ -webkit-backdrop-filter:blur(14px) saturate(200%) brightness(1.08);
+ border:1px solid var(--line);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.85),inset 1px 0 0 rgba(255,255,255,.35),inset -1px 0 0 rgba(255,255,255,.2),inset 0 -12px 24px rgba(255,255,255,.12),0 18px 45px rgba(0,0,0,.22)}
+body.dark .card,body.dark .pill,body.dark .summary,body.dark pre,body.dark .steps,body.dark .selfcheck,body.dark .toolbar,body.dark button,body.dark textarea,body.dark select,body.dark .selfcheck input{
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 1px 0 0 rgba(255,255,255,.22),inset -1px 0 0 rgba(255,255,255,.12),inset 0 -12px 24px rgba(255,255,255,.06),0 18px 45px rgba(0,0,0,.6)}
+.card{border-radius:28px;position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+ background:linear-gradient(115deg,rgba(255,255,255,.5),transparent 32%,transparent 68%,rgba(255,255,255,.28))}
+button{border-radius:999px;transition:transform .15s ease,background .2s ease}
+button:active{transform:scale(.96)}
 </style>
 </head>
 <body>
