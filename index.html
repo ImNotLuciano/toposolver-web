@@ -125,7 +125,6 @@ Promise.race([font,new Promise(r=>setTimeout(r,1500))]).then(()=>{
 <div class="step">4. Alla fine mostra</div>
 <select id="filter" disabled><option>Prima risolvi in automatico</option></select>
 <button class="primary" id="solve">Confermo i dati: risolvi in automatico</button>
-<div class="row" style="margin-top:10px"><button id="askAI">Risolvi con Gemini</button></div>
 <p class="hint" id="status">Stessa logica della build desktop, nel browser.</p>
 </section>
 <section class="card">
@@ -939,9 +938,12 @@ async function verifyWithGemini(){
     const nums=s=>(String(s).match(/[+-]?\d+[.,]\d+/g)||[]).map(x=>parseFloat(x.replace(",",".")));
     const localNums=nums(localResults);
     const coherent=localResults&&gcase.results.every(r=>nums(r).every(n=>localNums.some(m=>Math.abs(m-n)<=Math.max(.01,Math.abs(n)*.001))));
-    $("status").innerHTML=coherent
-      ?'<span class="ok">✓ Gemini ha verificato: la risoluzione TopoSolver è corretta.</span> Nel filtro scegli solo Carnot, solo seni o entrambi.'
-      :'<span class="ok">Risoluzione TopoSolver pronta.</span> La verifica di Gemini non coincide in tutto: fidati dei metodi TopoSolver nel filtro (solo Carnot, solo seni o entrambi).';
+    if(coherent){
+      $("status").innerHTML='<span class="ok">✓ TopoSolver e Gemini coincidono: risoluzione corretta.</span> Nel filtro scegli solo Carnot, solo seni o entrambi.';
+    }else{
+      setBusy("TopoSolver e Gemini non coincidono: Gemini corregge in automatico…");
+      await solveWithAI("correzione automatica: i risultati TopoSolver non coincidevano con il controllo Gemini");
+    }
   }catch(e){
     $("status").innerHTML='<span class="ok">Risoluzione TopoSolver pronta.</span> Verifica Gemini non disponibile ('+esc(e.message)+').';
   }
@@ -1049,7 +1051,6 @@ $("solve").onclick=()=>{
     $("status").innerHTML='<span class="error">'+esc(e.message)+'</span>';draw();
   }
 };
-$("askAI").onclick=()=>solveWithAI("");
 $("filter").onchange=()=>{progress=1;render()};
 $("play").onclick=()=>{if(timer){cancelAnimationFrame(timer);timer=null;$("play").textContent="▶ Riprendi costruzione"}else startAnimation(true)};
 $("step").onclick=()=>{cancelAnimationFrame(timer);timer=null;$("play").textContent="▶ Riprendi costruzione";const b=[0,.25,.55,.78,.92,1];setProgress(b.find(x=>x>progress+.001)??1)};
