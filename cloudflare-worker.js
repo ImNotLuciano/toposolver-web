@@ -17,11 +17,17 @@ export default {
     if (origin !== ALLOWED_ORIGIN)
       return new Response("Forbidden", { status: 403, headers: cors });
     const body = await request.text();
-    const res = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-      { method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        body });
+    // Se un modello è sovraccarico (503/429), prova subito il successivo
+    const models = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash-lite"];
+    let res = null;
+    for (const model of models) {
+      res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        { method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+          body });
+      if (res.ok || ![429, 500, 502, 503].includes(res.status)) break;
+    }
     return new Response(await res.text(), {
       status: res.status,
       headers: { ...cors, "Content-Type": "application/json" } });
