@@ -109,6 +109,7 @@ Promise.race([font,new Promise(r=>setTimeout(r,1500))]).then(()=>{
 <main>
 <section class="card controls">
 <div class="titleRow"><h1>TopoSolver</h1><button id="theme" title="Passa al tema scuro">☾</button></div>
+<div class="row" id="langRow" style="margin-bottom:10px"><button type="button" data-lang="it">🇮🇹 IT</button><button type="button" data-lang="en">🇬🇧 EN</button><button type="button" data-lang="ro">🇷🇴 RO</button></div>
 <div class="row"><button id="newExercise">＋ Nuovo esercizio</button></div>
 <div class="row" style="margin-top:10px"><button id="photoBtn">Carica foto (OCR)</button><input id="photo" type="file" accept="image/*,.heic,.heif" multiple hidden></div>
 <div class="step">1. Traccia</div>
@@ -1829,6 +1830,36 @@ $("calcError").onclick=()=>{
   lines.push(`ERRORE SULLA SUPERFICIE: ${errS>=0?"+":"−"}${fmt(Math.abs(errS))} m² (${fmt(perc,3)}%) — ${Math.abs(errS)<0.01?"praticamente esatta, bravissimo!":errS>0?"hai sovrastimato la superficie.":"hai sottostimato la superficie."}`);
   out.innerHTML=esc(lines.join("\n")).replace(/ERRORE SULLA SUPERFICIE:[^\n]*/m,m=>`<strong>${m}</strong>`);
 };
+
+</script>
+<script>
+// Lingua interfaccia: IT / EN / RO
+const I18N={
+ en:{newExercise:"＋ New exercise",photoBtn:"Upload photo (OCR)",extract:"Extract data",exTriangle:"Triangle example",solve:"Confirm data: solve automatically",png:"Drawing PNG/PDF",dxf:"Drawing + table DXF",excel:"Calculations Excel",play:"▶ Step-by-step construction",tabSolution:"Solution",tabTable:"Results table",copy:"Copy solution",download:"Download TXT",print:"Print/PDF",calcError:"Calculate error",
+ steps:["1. Problem statement","2. Check the data","Unknowns to find","3. Automatic solving","4. Finally show"],
+ tracePh:"Write or paste the problem, or upload a photo of the exercise",unknownsPh:"E.g. coordinates of C; area; sides AB, AC",
+ status:"Same logic as the desktop build, in your browser."},
+ ro:{newExercise:"＋ Exercițiu nou",photoBtn:"Încarcă foto (OCR)",extract:"Extrage datele",exTriangle:"Exemplu triunghi",solve:"Confirm datele: rezolvă automat",png:"Desen PNG/PDF",dxf:"Desen + tabel DXF",excel:"Calcule Excel",play:"▶ Construcție pe etape",tabSolution:"Rezolvare",tabTable:"Tabel rezultate",copy:"Copiază rezolvarea",download:"Descarcă TXT",print:"Tipărește/PDF",calcError:"Calculează eroarea",
+ steps:["1. Enunțul","2. Verifică datele","Necunoscute de aflat","3. Rezolvare automată","4. La final arată"],
+ tracePh:"Scrie sau lipește enunțul, sau încarcă o poză cu exercițiul",unknownsPh:"Ex. coordonatele lui C; aria; laturile AB, AC",
+ status:"Aceeași logică ca versiunea desktop, în browser."},
+ it:{newExercise:"＋ Nuovo esercizio",photoBtn:"Carica foto (OCR)",extract:"Estrai dati",exTriangle:"Esempio triangolo",solve:"Confermo i dati: risolvi in automatico",png:"Disegno PNG/PDF",dxf:"Disegno + tabella DXF",excel:"Calcoli Excel",play:"▶ Costruzione a fasi",tabSolution:"Svolgimento",tabTable:"Tabella risultati",copy:"Copia svolgimento",download:"Scarica TXT",print:"Stampa/PDF",calcError:"Calcola errore",
+ steps:["1. Traccia","2. Controlla i dati","Incognite da ricavare","3. Risoluzione automatica","4. Alla fine mostra"],
+ tracePh:"Scrivi o incolla la traccia, oppure carica la foto dell'esercizio",unknownsPh:"Es. coordinate di C; area; lati AB, AC",
+ status:"Stessa logica della build desktop, nel browser."}};
+function setLang(lang){
+  const t=I18N[lang]||I18N.it;window.__lang=lang;
+  try{localStorage.setItem("toposolver-lang",lang)}catch(e){}
+  document.documentElement.lang=lang;
+  for(const id of["newExercise","photoBtn","extract","exTriangle","solve","png","dxf","excel","play","tabSolution","tabTable","copy","download","print","calcError"])
+    if($(id)&&t[id])$(id).textContent=t[id];
+  document.querySelectorAll(".step").forEach((el,i)=>{if(t.steps[i])el.textContent=t.steps[i]});
+  if($("trace"))$("trace").placeholder=t.tracePh;
+  if($("unknowns"))$("unknowns").placeholder=t.unknownsPh;
+  document.querySelectorAll("#langRow button").forEach(b=>b.style.outline=b.dataset.lang===lang?"2px solid currentColor":"");
+}
+document.querySelectorAll("#langRow button").forEach(b=>b.onclick=()=>setLang(b.dataset.lang));
+setLang((()=>{try{return localStorage.getItem("toposolver-lang")||"it"}catch(e){return "it"}})());
 
 </script>
 </body>
