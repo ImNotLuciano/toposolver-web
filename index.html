@@ -230,7 +230,9 @@ function dms(x){const u=document.getElementById("unit")?.value||"dms";
 function normalizeBook(t){
   t=String(t||"");
   // Angoli centesimali del libro: 83c,60 / 83^c,60 / 83,60c / 83c60 -> 83,60 gon (mai troncare)
-  t=t.replace(/(\d+)\s*\^?\s*c\s*,\s*(\d+)/g,"$1,$2 gon")
+  t=t.replace(/(\d+)\s*rad\s*,\s*(\d+)/gi,"$1,$2 rad")
+     .replace(/(\d+)\s*°\s*,\s*(\d+)/g,"$1,$2°")
+     .replace(/(\d+)\s*\^?\s*c\s*,\s*(\d+)/g,"$1,$2 gon")
      .replace(/(\d+)\s*,\s*(\d+)\s*\^?\s*c\b/g,"$1,$2 gon")
      .replace(/(\d+)\s*\^c\b/g,"$1 gon");
   // Azimut (AB)=... e φAB=... -> AzAB=...
@@ -1219,7 +1221,7 @@ function solveBook(source,trace){
         `α = arctan(${fmt(num(pct[1]))}/100)`,`α = ${dms(ang)} = ${fmt(ang*200/180)} gon`)],
         [`Angolo di inclinazione = ${dms(ang)}`,`Angolo di inclinazione = ${fmt(ang*200/180)} gon`]);}
   }
-  if(/\b(scala|rappresentazione)\b[^.\n]{0,30}1\s*[:\/]\s*(\d+)/.test(t)){
+  if(/\b(scala|rappresentazione)\b[^.\n]{0,30}1\s*[:\/]\s*(\d+)/.test(t)&&!(/figura\s+in\s+scala/.test(t)&&!/su\s+carta|grafica|disegn/.test(t))){
     const sc=num(t.match(/1\s*[:\/]\s*(\d+)/)[1]);
     const vals=[...raw.matchAll(new RegExp(N+"\\s*(cm|mm|m)\\b","gi"))].filter(m=>num(m[1])!==1);
     if(vals.length){const steps=[],results=[];
@@ -1922,6 +1924,7 @@ function angleEntries(source,fallbackUnit){
     "\\s*(?:(°|º)\\s*(\\d+(?:[.,]\\d+)?)?\\s*['′]?\\s*(\\d+(?:[.,]\\d+)?)?\\s*[\\\"″]?|\\s*(gon|grad(?:i)?|centesimal\\w*|rad(?:ianti)?|gradi?|m|km|cm|mm))?","gi");
   let m;
   const add=(rawLabel,rawDeg,degreeMark,rawMin,rawSec,rawUnit)=>{
+    if(/^[abcd]$/.test(String(rawLabel||"")))return; // a/b/c/d minuscoli = lati del libro, non angoli
     const raw0=String(rawLabel||""),key=GR.includes(raw0[0])?raw0:raw0.toUpperCase();
     if(!new RegExp("^(?:[A-Z]{3}|[A-Z"+GR+"][1-9]?)$").test(key)||["AB","AC","BC"].includes(key)||/^(X|Y)$/.test(key)||/^(m|km|cm|mm)$/i.test(rawUnit||"")||/\d\s*(m|km|cm|mm)\s*$/i.test(m?.[0]||""))return;
     const d=parseFloat(String(rawDeg).replace(",","."));
@@ -2041,7 +2044,7 @@ function extractData(){
   for(const [n,c] of Object.entries(coords))if(c.X!==undefined&&c.Y!==undefined)pts[n]=[c.X,c.Y];
   const c1=new RegExp("\\b([A-Z])\\b[^\\n]{0,24}?X\\s*=\\s*"+num+"[^\\n]{0,24}?Y\\s*=\\s*"+num,"g");
   while((m=c1.exec(t)))pts[m[1]]=[m[2],m[3]];
-  const c2=new RegExp("\\b([A-Z])\\s*(?:=|:)?\\s*\\(\\s*"+num+"\\s*[,; ]\\s*"+num+"\\s*\\)","g");
+  const c2=new RegExp("\\b([A-Z])\\s*(?:=|:)?\\s*\\(\\s*"+num+"\\s*(?:m)?\\s*[,; ]\\s*"+num+"\\s*(?:m)?\\s*\\)","g");
   while((m=c2.exec(t)))if(!pts[m[1]])pts[m[1]]=[m[2],m[3]];
   for(const line of t.split(/[\n\/]/)){
     const mm=line.match(new RegExp("(?:^|:\\s*)([A-Z])\\s+"+num+"\\s*(?:m)?\\s+[,;]?\\s*"+num));
@@ -2138,7 +2141,7 @@ function extractData(){
       const a=rows.find(r=>r.startsWith(m[1]+"=")),b=rows.find(r=>r.startsWith(m[2]+"="));
       if(a&&!b)rows.push(m[2]+"="+a.split("=")[1]); if(b&&!a)rows.push(m[1]+"="+b.split("=")[1]);
     }
-    for(const mm2 of t.matchAll(/(?<![A-Za-z])([abc])\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m\b/g)){if(/[+\-\/]\s*$/.test(t.slice(Math.max(0,mm2.index-4),mm2.index)))continue;const v=decl.length===3?decl:["A","B","C"],k={a:v[1]+v[2],b:v[0]+v[2],c:v[0]+v[1]}[mm2[1]];if(!rows.some(r=>r.startsWith(k+"=")))rows.push(k+"="+mm2[2]+" m")}
+    for(const mm2 of t.matchAll(/(?<![A-Za-z])([abc])\s*=\s*([+-]?\d+(?:[.,]\d+)?)(?:\s*m\b|(?=\s*[,;.\)\]]|\s*$))/gm)){if(/[+\-\/]\s*$/.test(t.slice(Math.max(0,mm2.index-4),mm2.index)))continue;const v=decl.length===3?decl:["A","B","C"],k={a:v[1]+v[2],b:v[0]+v[2],c:v[0]+v[1]}[mm2[1]];if(!rows.some(r=>r.startsWith(k+"=")))rows.push(k+"="+mm2[2]+" m")}
     rows.push(...angleRows);
     // Coordinate isolate: conservarle anche se manca una coppia completa.
     for(const [n,c] of Object.entries(coords)){if(c.X!==undefined)rows.push(`X${n}=${c.X}`);if(c.Y!==undefined)rows.push(`Y${n}=${c.Y}`)}
