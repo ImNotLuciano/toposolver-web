@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#000000">
 <title>TopoSolver Web</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Datatype:wght@400;500;700&family=Qwigley&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Datatype:wght@400;500;700&family=Playfair+Display:ital,wght@1,500&family=Qwigley&display=swap" rel="stylesheet">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
@@ -84,6 +84,9 @@ tr:hover td{background:rgba(127,127,127,.14)}
 .spinner{border-color:rgba(127,127,127,.3);border-top-color:var(--ink);border-right-color:var(--muted)}
 #drawing{background:rgba(255,255,255,.94)}
 body.dark #drawing{background:rgba(10,10,10,.94)}
+#funFact{font-family:"Playfair Display",serif;font-style:italic;font-size:1.05rem;color:var(--muted);min-height:1.6em;margin:2px 0 12px}
+#funFact::after{content:"▍";animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
 </style>
 </head>
 <body>
@@ -129,6 +132,7 @@ Promise.race([font,new Promise(r=>setTimeout(r,1500))]).then(()=>{
 <main>
 <section class="card controls">
 <div class="titleRow"><h1>TopoSolver</h1><button id="theme" title="Passa al tema scuro">☾</button></div>
+<div id="funFact"></div>
 <div class="row" id="langRow" style="margin-bottom:10px"><button type="button" data-lang="it">🇮🇹 IT</button><button type="button" data-lang="en">🇬🇧 EN</button><button type="button" data-lang="ro">🇷🇴 RO</button></div>
 <div class="row"><button id="newExercise">＋ Nuovo esercizio</button></div>
 <div class="row" style="margin-top:10px"><button id="photoBtn">Carica foto (OCR)</button><input id="photo" type="file" accept="image/*,.heic,.heif" multiple hidden></div>
@@ -1968,6 +1972,27 @@ PHRASES.ro.push(["con il Teorema dei seni","cu teorema sinusurilor"],["con il Te
 function translateAttrs(){const lang=window.__lang||"it";if(lang==="it")return;const pairs=PHRASES[lang]||[];
  document.querySelectorAll("[title],[aria-label],[placeholder]").forEach(el=>{for(const a of["title","aria-label","placeholder"]){let v=el.getAttribute(a);if(!v)continue;for(const[x,y]of pairs)v=v.split(x).join(y);el.setAttribute(a,v)}})}
 translateAttrs();translateAll();
+
+</script>
+<script>
+// Fun fact topografia sotto il titolo, effetto macchina da scrivere
+(function(){
+ const FACTS={
+ it:["200 gon = 180°: il cerchio centesimale ha 400 gon.","L'azimut si misura da Nord, in senso orario.","Eratostene misurò la Terra con un bastone e un'ombra.","Il teodolite misura angoli al secondo d'arco.","Gauss inventò i minimi quadrati per le triangolazioni.","La somma degli angoli di un triangolo piano è 200 gon.","Il GPS corregge gli orologi per la relatività.","Una livellazione precisa chiude al millimetro.","La formula di Gauss calcola l'area dai vertici.","Carnot lega lati e angolo compreso in un triangolo."],
+ en:["200 gon = 180°: the centesimal circle has 400 gon.","Azimuth is measured from North, clockwise.","Eratosthenes measured Earth with a stick and a shadow.","A theodolite measures angles to the arcsecond.","Gauss invented least squares for triangulations.","A plane triangle's angles sum to 200 gon.","GPS clocks are corrected for relativity.","Precise levelling closes to the millimetre.","Gauss's formula gives area from vertices.","The law of cosines links sides and included angle."],
+ ro:["200 gon = 180°: cercul centezimal are 400 gon.","Azimutul se măsoară de la Nord, în sens orar.","Eratostene a măsurat Pământul cu un băț și o umbră.","Teodolitul măsoară unghiuri la secundă de arc.","Gauss a inventat cele mai mici pătrate pentru triangulații.","Suma unghiurilor unui triunghi plan este 200 gon.","Ceasurile GPS sunt corectate pentru relativitate.","Nivelmentul precis se închide la milimetru.","Formula lui Gauss dă aria din vârfuri.","Teorema cosinusului leagă laturile și unghiul cuprins."]};
+ const el=document.getElementById("funFact");if(!el)return;
+ let i=0,pos=0,del=false;
+ function tick(){
+   const list=FACTS[window.__lang||"it"]||FACTS.it,text=list[i%list.length];
+   pos+=del?-1:1;el.textContent=text.slice(0,pos);
+   let wait=del?28:55;
+   if(!del&&pos===text.length){del=true;wait=2600}
+   else if(del&&pos===0){del=false;i++;wait=450}
+   setTimeout(tick,wait);
+ }
+ tick();
+})();
 
 </script>
 </body>
