@@ -225,14 +225,58 @@ function dms(x){const u=document.getElementById("unit")?.value||"dms";
  if(u==="deg")return fmt(x)+"°"; if(u==="gon")return fmt(((x*10/9)%400+400)%400)+" gon"; if(u==="rad")return fmt(x*Math.PI/180,6)+" rad";
  let s=Math.round(Math.abs(x)*3600)%(360*3600);return `${x<0&&s?"-":""}${Math.floor(s/3600)}° ${String(Math.floor(s%3600/60)).padStart(2,"0")}' ${String(s%60).padStart(2,"0")}"`}
 
+
+// Notazione del libro (Misure, rilievo, progetto) e formati reali: normalizzazione generale
+function normalizeBook(t){
+  t=String(t||"");
+  // Angoli centesimali del libro: 83c,60 / 83^c,60 / 83,60c / 83c60 -> 83,60 gon (mai troncare)
+  t=t.replace(/(\d+)\s*\^?\s*c\s*,\s*(\d+)/g,"$1,$2 gon")
+     .replace(/(\d+)\s*,\s*(\d+)\s*\^?\s*c\b/g,"$1,$2 gon")
+     .replace(/(\d+)\s*\^c\b/g,"$1 gon");
+  // Azimut (AB)=... e φAB=... -> AzAB=...
+  t=t.replace(/\(\s*([A-Z])([A-Z])\s*\)\s*=\s*/g,"Az$1$2=")
+     .replace(/[φϕ]\s*_?\s*([A-Z])([A-Z])\s*=\s*/g,"Az$1$2=");
+  // cos/sen/tg α = valore -> angolo (mai α=valore)
+  t=t.replace(/\b(cos|sen|sin|tg|tan|cotg|cotan)\s*([αβγδεθφωA-WY-Z][1-9]?)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:\/\s*([+-]?\d+(?:[.,]\d+)?))?/g,(all,f,k,a,b)=>{
+    let v=parseFloat(a.replace(",",".")); if(b)v/=parseFloat(b.replace(",","."));
+    const fn=f.toLowerCase(); let deg;
+    if(fn==="cos")deg=Math.acos(Math.max(-1,Math.min(1,v)))*180/Math.PI;
+    else if(fn==="tg"||fn==="tan")deg=Math.atan(v)*180/Math.PI;
+    else if(fn==="cotg"||fn==="cotan")deg=Math.atan(1/v)*180/Math.PI;
+    else deg=Math.asin(Math.max(-1,Math.min(1,v)))*180/Math.PI;
+    return k+"="+deg.toFixed(6).replace(".",",")+"°";});
+  // Catene con alias: AB = a = 210 / a = AB = 210 / EAB = α = 50 gon / α = A = 50 gon
+  // Tengo il nome esplicito (lato/angolo a 3 lettere o vertice), scarto l'alias senza rimappare.
+  for(let i=0;i<3;i++){
+    t=t.replace(/\b([A-Z]{2,3})\s*=\s*[a-zαβγδεθφω][1-9]?\s*=\s*/g,"$1=")
+       .replace(/\b[a-z]\s*=\s*([A-Z]{2,3})\s*=\s*/g,"$1=")
+       .replace(/\b([αβγδεθφω])\s*=\s*([A-Z]{1,3})\s*=\s*/g,"$2=")
+       .replace(/\b([A-Z])\s*=\s*[αβγδεθφω]\s*=\s*/g,"$1=");
+  }
+  t=t.replace(/\b([XY][A-Z])([+-]\d+(?:[.,]\d+)?)/g,"$1=$2")
+     .replace(/(?<![A-Za-z0-9=])([A-Z])(\d+)c,(\d+)/g,"$1=$2,$3 gon");
+  // Notazione compatta delle sintesi/libretti: AB72,454 / ABC84°42' / B120c,5926
+  t=t.replace(/(?<![A-Za-z0-9=])([A-Z]{3})(\d+(?:[.,]\d+)?)\s*(gon|°|c,\d+)?/g,(all,k,v,u)=>u?`${k}=${v}${u.startsWith("c")?u+" gon":u==="°"?"°":" "+u}`:all)
+     .replace(/(?<![A-Za-z0-9=])([A-Z]{2})(\d+[.,]\d+)(?!\d)/g,"$1=$2 m");
+  return t;
+}
+function dataConflicts(source){
+  const seen={},out=[];
+  for(const m of String(source).matchAll(/(?<![A-Za-z])([A-Z]{2})\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:m\b|metri\b)?(?!\s*(?:gon|grad|rad|°))/g)){
+    const k=[...m[1]].sort().join(""),v=parseFloat(m[2].replace(",","."));
+    if(k in seen&&Math.abs(seen[k]-v)>1e-6*Math.max(1,Math.abs(v)))out.push(`il segmento ${m[1]} ha due valori diversi (${fmt(seen[k])} m e ${fmt(v)} m)`);
+    else seen[k]=v;
+  }
+  return uniq(out);
+}
 function detectAngleUnit(t){
   const s=String(t).toLowerCase();
-  if(/\b(gon|centesimal\w*|grad)\b/.test(s))return "gon";
+  if(/\b(gon|centesimal\w*|grad)\b/.test(s)||/\d\s*\^?\s*c\s*,\s*\d/.test(s))return "gon";
   if(/\b(rad|radiant\w*)\b/.test(s))return "rad";
   if(/°|sessagesimal\w*|\bgradi\b/.test(s))return "deg";
   return "";
 }
-function parseNumeric(text){text=greekAngles(text);
+function parseNumeric(text){text=normalizeBook(greekAngles(text));
   const parsedAngleEntries=angleEntries(text,currentAngleUnit());
   text=text.replace(/\b(AB|AC|BC|XA|YA|XB|YB|Az|d|A|B|C)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*°\s*(\d+(?:[.,]\d+)?)?\s*['′]?\s*(\d+(?:[.,]\d+)?)?\s*["″]?/g,
     (all,k,d,mi,se)=>`${k}=${(d.startsWith("-")?-1:1)*(Math.abs(parseFloat(d.replace(",",".")))+parseFloat((mi||"0").replace(",","."))/60+parseFloat((se||"0").replace(",","."))/3600)}`);
@@ -257,7 +301,10 @@ function parseNumeric(text){text=greekAngles(text);
 function triangleCase(d,steps){
   const c=d.AB,b=d.AC;
   steps=[...steps,`VERIFICA FINALE\nPerché la facciamo: controlliamo che angoli, perimetro e area siano coerenti con i dati e con i lati appena calcolati.\nSomma angoli: A + B + C = ${dms(d.A)} + ${dms(d.B)} + ${dms(d.C)} = ${dms(d.A+d.B+d.C)}\nPerimetro: AB + AC + BC = ${fmt(d.AB)} + ${fmt(d.AC)} + ${fmt(d.BC)} = ${fmt(d.AB+d.AC+d.BC)} m\nArea — Formula base: S = (AB·AC·sen(A)) / 2\nSostituzione: S = (${fmt(d.AB)}·${fmt(d.AC)}·sen(${dms(d.A)})) / 2\nRisultato: S = ${fmt(c*b*sin(d.A)/2)} m²`];
-  return {values:{...d},steps,results:[...Object.keys(S).map(k=>`${k} = ${fmt(d[k])} m`),...["A","B","C"].map(k=>`${k} = ${dms(d[k])}`),`Area = ${fmt(c*b*sin(d.A)/2)} m²`],
+  const a3=d.BC,per3=a3+b+c,area3=c*b*sin(d.A)/2,sp=per3/2;
+  const med=(x,y,z)=>0.5*Math.sqrt(Math.max(0,2*x*x+2*y*y-z*z));
+  const bis=(x,y,K)=>2*x*y*cos(K/2)/(x+y);
+  return {values:{...d},steps,results:[...Object.keys(S).map(k=>`${k} = ${fmt(d[k])} m`),...["A","B","C"].map(k=>`${k} = ${dms(d[k])}`),`Area = ${fmt(area3)} m²`,`Perimetro = ${fmt(per3)} m`,`Semiperimetro p = ${fmt(sp)} m`,`R (raggio circoscritto) = ${fmt(a3/(2*sin(d.A)))} m`,`r (raggio inscritto) = ${fmt(area3/sp)} m`,`ha (altezza da A) = ${fmt(2*area3/a3)} m`,`hb (altezza da B) = ${fmt(2*area3/b)} m`,`hc (altezza da C) = ${fmt(2*area3/c)} m`,`ma (mediana da A) = ${fmt(med(b,c,a3))} m`,`mb (mediana da B) = ${fmt(med(a3,c,b))} m`,`mc (mediana da C) = ${fmt(med(a3,b,c))} m`,`bisettrice da A = ${fmt(bis(b,c,d.A))} m`,`bisettrice da B = ${fmt(bis(a3,c,d.B))} m`,`bisettrice da C = ${fmt(bis(a3,b,d.C))} m`,`Ra (raggio ex-inscritto opposto ad A) = ${fmt(area3/(sp-a3))} m`,`Rb (raggio ex-inscritto opposto a B) = ${fmt(area3/(sp-b))} m`,`Rc (raggio ex-inscritto opposto a C) = ${fmt(area3/(sp-c))} m`],
     points:{A:[0,0],B:[c,0],C:[b*cos(d.A),b*sin(d.A)]},lines:[],circles:[],polygons:[],derived:[]};
 }
 function solveMethod(v,method){
@@ -718,7 +765,20 @@ function solveConstruction(source){
       if(labels.length<3)throw new Error("Per l'area servono almeno tre vertici.");
       const vertices=labels.map(x=>pointArg(x,points));
       const terms=vertices.map((p,i)=>{const q=vertices[(i+1)%vertices.length];return p[0]*q[1]-q[0]*p[1]});
-      const signed=terms.reduce((a,b)=>a+b,0),area=Math.abs(signed)/2,self=polygonSelfIntersects(vertices);
+      const signed=terms.reduce((a,b)=>a+b,0),self=polygonSelfIntersects(vertices);
+      let area=Math.abs(signed)/2;
+      if(self&&vertices.length===4){ // quadrilatero incrociato: area = somma dei due triangoli
+        const tri=(a,b,c)=>Math.abs((b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]))/2;
+        area=tri(vertices[0],vertices[1],vertices[2])+tri(vertices[0],vertices[2],vertices[3]);
+        // se l'incrocio è sull'altra diagonale, prendi la somma coerente maggiore? usa intersezione vera:
+        const [p1,p2,p3,p4]=vertices;
+        const seg=(a,b,c,d)=>{const den=(b[0]-a[0])*(d[1]-c[1])-(b[1]-a[1])*(d[0]-c[0]);if(!den)return null;
+          const t=((c[0]-a[0])*(d[1]-c[1])-(c[1]-a[1])*(d[0]-c[0]))/den;return [a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]};
+        const X=seg(p1,p2,p3,p4)||seg(p2,p3,p4,p1);
+        if(X)area=tri(p1,p2,X)+tri(p3,p4,X)+tri(p2,p3,X)*0+ (seg(p1,p2,p3,p4)?tri(p2,p3,X)*0:0);
+        if(X&&seg(p1,p2,p3,p4))area=tri(p1,X,p4)+tri(p2,X,p3);
+        if(X&&!seg(p1,p2,p3,p4))area=tri(p1,p2,X)+tri(p3,p4,X);
+      }
       if(area<=1e-12)throw new Error(self?"Ordine vertici auto-intersecante: area netta nulla.":"I vertici non racchiudono un'area.");
       const sides=vertices.map((p,i)=>dist(p,vertices[(i+1)%vertices.length])),perimeter=sides.reduce((a,b)=>a+b,0);
       let scalarName=m[1];if(scalarName in scalars){let i=2;while(`${scalarName}${i}` in scalars)i++;scalarName=`${scalarName}${i}`}
@@ -785,7 +845,12 @@ function solveConstruction(source){
     throw new Error(`Comando non riconosciuto: ${cmd}`);
   }
   const segLengths=Object.entries(lines).filter(([n,l])=>l.mode==="segment"&&!n.startsWith("__"))
-    .map(([n,l])=>`${n} = ${fmt(dist(l.p1,l.p2))} m`);
+    .flatMap(([n,l])=>{const az=(Math.atan2(l.p2[0]-l.p1[0],l.p2[1]-l.p1[1])*180/Math.PI+360)%360;
+      return [`${n} = ${fmt(dist(l.p1,l.p2))} m`,`Azimut (${n}) = ${dms(az)}`,`ΔX ${n} = ${fmt(l.p2[0]-l.p1[0])} m`,`ΔY ${n} = ${fmt(l.p2[1]-l.p1[1])} m`]});
+  for(const pg of polygons){const vs=pg.vertices,lb=pg.labels;
+    lb.forEach((n,i)=>{const a=vs[(i+lb.length-1)%lb.length],b=vs[i],c=vs[(i+1)%lb.length];
+      const u=[a[0]-b[0],a[1]-b[1]],w=[c[0]-b[0],c[1]-b[1]];
+      scalars[`Angolo in ${n}`]=Math.atan2(Math.abs(u[0]*w[1]-u[1]*w[0]),u[0]*w[0]+u[1]*w[1])*180/Math.PI;units[`Angolo in ${n}`]="°"}) }
   const results=[...Object.entries(points).map(([n,p])=>`${n} = ${pt(p)} m`),...segLengths,
     ...Object.entries(scalars).map(([n,v])=>`${n} = ${fmt(v)} ${units[n]}`)];
   const summary=["Metodo: Intersezioni geometriche","Obiettivi:",
@@ -975,7 +1040,7 @@ Risolvi l'esercizio seguente. Fai TU i calcoli e TU la costruzione del disegno: 
 Rispondi SOLO con JSON valido, senza markdown, in questo formato:
 {"metodo":"nome del metodo","costruzione":["<un comando per riga con i nomi della traccia>"],"passaggi":[{"titolo":"...","perche":"perché questo calcolo è possibile con i dati utili noti","formula":"formula base","sostituzione":"sostituzione numerica","risultato":"risultato con unità"}],"risultati":["<grandezza richiesta> = <valore> <unità>"],"verifica":"controllo finale"}
 Usa SOLO i vertici presenti nella traccia: non inventare mai punti (GIUSTO con AEBF: diagonali AB ed EF; SBAGLIATO: AC, BD o qualsiasi C). Vertici dichiarati: ${declaredVertices(trace).join(", ")||"quelli dei dati"}. Diagonali, intersezione e area solo se richieste. Comandi di costruzione ammessi (uno per riga): Nome=(x,y); AB=segment(A,B); r=line(A,B); r=ray(A,B); c=circle(O,radius=5); M=midpoint(A,B); P=intersection(AB,CD); S=area(A,B,C,D).
-Regole: ricontrolla ogni calcolo numerico due volte (radici, seni, conversioni gon/gradi: 200 gon = 180 gradi; azimut in gon da Nord in senso orario, X=X0+d·sin(az), Y=Y0+d·cos(az)); coordinate in metri con punto decimale; angoli in gon se la traccia usa gon, altrimenti gradi; titoli dei passaggi chiari; ogni passaggio con obiettivo nel titolo, perché, formula base, sostituzione e risultato; risultati finali con 4 decimali e unità; se la somma dei tre angoli misurati non fa 180 gradi (200 gon), fai prima la compensazione ripartendo l'errore di chiusura in parti uguali sui tre angoli e usa gli angoli compensati; se è una triangolazione: compensa gli angoli di ogni triangolo, usa la figura fittizia ipotizzando un lato (es. 1000 m), calcola i lati fittizi con i seni, trova k = lato vero / lato fittizio e moltiplica per ottenere la figura vera; se un dato è insufficiente o incoerente, dillo in "verifica" e lascia costruzione vuota.
+Regole: ricontrolla ogni calcolo numerico due volte (radici, seni, conversioni gon/gradi: 200 gon = 180 gradi; la notazione del libro 83c,60 significa 83,60 gon (la c in apice indica i gon, mai troncare i decimali); azimut (AB)=... è una direzione; azimut in gon da Nord in senso orario, X=X0+d·sin(az), Y=Y0+d·cos(az)); coordinate in metri con punto decimale; angoli in gon se la traccia usa gon, altrimenti gradi; titoli dei passaggi chiari; ogni passaggio con obiettivo nel titolo, perché, formula base, sostituzione e risultato; risultati finali con 4 decimali e unità; se la somma dei tre angoli misurati non fa 180 gradi (200 gon), fai prima la compensazione ripartendo l'errore di chiusura in parti uguali sui tre angoli e usa gli angoli compensati; se è una triangolazione: compensa gli angoli di ogni triangolo, usa la figura fittizia ipotizzando un lato (es. 1000 m), calcola i lati fittizi con i seni, trova k = lato vero / lato fittizio e moltiplica per ottenere la figura vera; se un dato è insufficiente o incoerente, dillo in "verifica" e lascia costruzione vuota.
 TRACCIA:
 ${trace||"(nessuna traccia, usa i dati)"}
 DATI CONFERMATI:
@@ -1072,6 +1137,330 @@ async function solveWithAI(reason){
     $("summary").innerHTML="<b>ERRORE</b>\n"+esc(msg);$("status").innerHTML='<span class="error">'+esc(msg)+'</span>';
   }
 }
+// ===== Moduli del libro: conversioni, libretti, stadia, irradiamento, coordinate, errori, ottica, ellissoide =====
+function bookCase(method,steps,results,points={},lines=[],polygons=[]){
+  return {kind:"book",method,steps,results,points,lines,circles:[],polygons,derived:[],
+    summary:["Metodo: "+method,...results]};
+}
+function solveBook(source,trace){
+  const raw=normalizeBook(trace+"\n"+source),t=raw.toLowerCase();
+  const num=s=>parseFloat(String(s).replace(",","."));
+  const N="([+-]?\\d+(?:[.,]\\d+)?)";
+  const gonOf=(v,u)=>u==="gon"?v:u==="rad"?v*200/Math.PI:v*200/180;
+  const degOf=(v,u)=>u==="gon"?v*0.9:u==="rad"?v*180/Math.PI:v;
+  const unitOf=s=>/gon|centesimal/.test(s||"")?"gon":/rad/.test(s||"")?"rad":"deg";
+  const angVal=(re)=>{const m=raw.match(re);if(!m)return null;return{v:num(m[1]),u:unitOf(m[2]||"gon"),deg:degOf(num(m[1]),unitOf(m[2]||"gon")),gon:gonOf(num(m[1]),unitOf(m[2]||"gon"))}};
+  const step=(title,why,formula,sub,result)=>`PASSAGGIO — ${title}\nPerché possiamo farlo: ${why}\nFormula base: ${formula}\nSostituzione: ${sub}\nRisultato: ${result}`;
+
+  // 1) Conversioni angolari gon/gradi/rad/DMS
+  if(/equazione/.test(t)){
+    const m=raw.match(/\b(sen|sin|cos|tg|tan)\s*x\s*=\s*([+-]?\d+(?:[.,]\d+)?)(?:\s*\/\s*([+-]?\d+(?:[.,]\d+)?))?/i);
+    if(m){let v=num(m[2]);if(m[3])v/=num(m[3]);const f=m[1].toLowerCase();let sols=[];
+      if(f==="cos"){const a=Math.acos(Math.max(-1,Math.min(1,v)))*180/Math.PI;sols=[a,360-a]}
+      else if(f==="tg"||f==="tan"){let a=Math.atan(v)*180/Math.PI;if(a<0)a+=180;sols=[a,a+180]}
+      else{const a=Math.asin(Math.max(-1,Math.min(1,v)))*180/Math.PI;sols=[a<0?a+360:a,180-a]}
+      sols=[...new Set(sols.map(x=>((x%360)+360)%360))].sort((x,y)=>x-y);
+      return bookCase("Equazioni goniometriche",
+        [step(`equazione ${f} x = ${fmt(v,6)}`,"inverto la funzione e considero le soluzioni nel primo angolo giro",
+          `x = ${f==="cos"?"arccos":f==="sen"||f==="sin"?"arcsen":"arctg"}(${fmt(v,6)}) e soluzioni simmetriche`,
+          `${f} x = ${fmt(v,6)}`,sols.map(x=>`x = ${fmt(x*200/180)} gon = ${fmt(x)}°`).join("; "))],
+        sols.map((x,i)=>`x${i+1} = ${fmt(x*200/180)} gon`).concat(sols.map((x,i)=>`x${i+1} = ${fmt(x)}°`)));}
+  }
+  if(/convert|trasform.*(?:gon|gradi|radianti|sessagesimal|centesimal)|esprim|vale quanto|in gradi|in radianti|somma:.*(?:gon|rad|°)/.test(t)){
+    const dmsVals=[...raw.matchAll(/(\d+)°\s*(\d+)?['′]?\s*(\d+(?:[.,]\d+)?)?["″]?/g)]
+      .filter(m=>m[2]!==undefined).map(m=>[m[0],String(num(m[1])+num(m[2]||0)/60+num(m[3]||0)/3600),"°"]);
+    const vals=[...new Map([...dmsVals,...[...raw.matchAll(new RegExp(N+"\\s*(gon|centesimali|rad|radianti|°|gradi)","gi"))]
+      .filter(m=>!dmsVals.some(d=>Math.abs(num(d[1])-num(m[1]))<1&&m[2]==="°"))].map(m=>[m[1]+"|"+m[2],m])).values()];
+    if(vals.length){
+      const steps=[],results=[];
+      for(const m of vals){const v=num(m[1]),u=unitOf(m[2]),deg=degOf(v,u),gon=gonOf(v,u),rad=deg*Math.PI/180;
+        steps.push(step(`conversione di ${fmt(v)} ${m[2]}`,"200 gon = 180° = π rad","gon = gradi·200/180; rad = gradi·π/180",
+          `${fmt(v)} ${m[2]} = ${fmt(deg)}°`,`${fmt(gon)} gon = ${fmt(deg)}° = ${dms(deg)} = ${fmt(rad,6)} rad`));
+        const ss=Math.round(Math.abs(deg)*3600);const dmsTxt=`${Math.floor(ss/3600)}° ${String(Math.floor(ss%3600/60)).padStart(2,"0")}' ${String(ss%60).padStart(2,"0")}"`;
+        results.push(`${fmt(v)} ${m[2]} = ${fmt(gon)} gon`,`${fmt(v)} ${m[2]} = ${fmt(deg)}°`,`${fmt(v)} ${m[2]} in DMS = ${dmsTxt}`,`${fmt(v)} ${m[2]} = ${fmt(rad,6)} rad`);}
+      return bookCase("Conversioni goniometriche",steps,results);
+    }
+  }
+  // 2) Espressioni goniometriche sen/cos/tg di un angolo noto
+  if(/(?:calcola|determina|valore di)[^\n.]{0,40}\b(sen|sin|cos|tg|tan)\b/.test(t)&&!/triangolo|quadrilatero/.test(t)){
+    const steps=[],results=[];
+    for(const m of raw.matchAll(new RegExp("\\b(sen|sin|cos|tg|tan)\\s*\\(?\\s*"+N+"\\s*(gon|rad|°|gradi)?","gi"))){
+      const deg=degOf(num(m[2]),unitOf(m[3]||"deg")),r=deg*Math.PI/180;
+      const f=m[1].toLowerCase(),val=f==="cos"?Math.cos(r):(f==="tg"||f==="tan")?Math.tan(r):Math.sin(r);
+      steps.push(step(`${f}(${fmt(num(m[2]))} ${m[3]||"°"})`,"l'angolo è noto, applico la funzione","valore = "+f+"(angolo)",
+        `${f}(${fmt(deg)}°)`,`${f} = ${fmt(val,6)}`));
+      results.push(`${f}(${fmt(num(m[2]))} ${m[3]||"°"}) = ${fmt(val,6)}`);}
+    if(results.length)return bookCase("Funzioni goniometriche",steps,results);
+  }
+  if(/(?:calcol|determin)[^\n.]{0,60}\b(sen|sin|cos|tg|tan|cotg)\b/.test(t)&&/[αβγ]/.test(raw)){
+    const steps=[],results=[];
+    for(const m of raw.matchAll(/([αβγ])\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|rad|°)/g)){
+      const deg=degOf(num(m[2]),unitOf(m[3])),r=deg*Math.PI/180;
+      steps.push(step(`funzioni di ${m[1]}`,"l'angolo è noto (ricavato dai dati)","sen, cos, tg dell'angolo",
+        `${m[1]}=${fmt(deg)}°`,`sen ${m[1]}=${fmt(Math.sin(r),6)}; cos ${m[1]}=${fmt(Math.cos(r),6)}; tg ${m[1]}=${fmt(Math.tan(r),6)}`));
+      results.push(`sen ${m[1]} = ${fmt(Math.sin(r),6)}`,`cos ${m[1]} = ${fmt(Math.cos(r),6)}`,`tg ${m[1]} = ${fmt(Math.tan(r),6)}`,`cotg ${m[1]} = ${fmt(1/Math.tan(r),6)}`,`${m[1]} = ${fmt(deg*200/180)} gon`);}
+    if(results.length)return bookCase("Funzioni goniometriche",steps,results);
+  }
+  // 3) Pendenza, arco/corda/freccia, scala
+  if(/pendenza/.test(t)){
+    const angP=angVal(new RegExp("angolo[^0-9]{0,30}"+N+"\\s*(gon|°|gradi)","i"));
+    if(angP&&!/dislivello/.test(t)){const p=Math.tan(angP.deg*Math.PI/180);
+      return bookCase("Pendenza",[step("pendenza dall'angolo","la pendenza è la tangente dell'angolo con l'orizzontale","p = tg(α)",
+        `α=${fmt(angP.deg)}°`,`p = ${fmt(p*100)}%`)],[`Pendenza = ${fmt(p*100)}%`,`Pendenza = ${fmt(p*1000)}‰`]);}
+    const dh=raw.match(new RegExp("(?:dislivello|Δh|dh)\\s*(?:=|:|di)?\\s*"+N,"i"));
+    const d=raw.match(new RegExp("(?:distanza|lunghezza|base)\\s*(?:orizzontale\\s*)?(?:=|:|di)?\\s*"+N+"\\s*m","i"));
+    const pct=raw.match(new RegExp(N+"\\s*%"));
+    if(dh&&d){const p=num(dh[1])/num(d[1]),ang=Math.atan(p)*180/Math.PI;
+      return bookCase("Pendenza",[step("pendenza","conosciamo dislivello e distanza orizzontale","p = Δh/d; α = arctan(p)",
+        `p = ${fmt(num(dh[1]))}/${fmt(num(d[1]))}`,`p = ${fmt(p*100)}% = ${fmt(p*1000)}‰; α = ${dms(ang)} = ${fmt(ang*200/180)} gon`)],
+        [`Pendenza = ${fmt(p*100)}%`,`Pendenza = ${fmt(p*1000)}‰`,`Angolo di inclinazione = ${dms(ang)}`,`Angolo di inclinazione = ${fmt(ang*200/180)} gon`]);}
+    if(pct){const p=num(pct[1])/100,ang=Math.atan(p)*180/Math.PI;
+      return bookCase("Pendenza",[step("angolo dalla pendenza","la pendenza percentuale è la tangente dell'angolo","α = arctan(p/100)",
+        `α = arctan(${fmt(num(pct[1]))}/100)`,`α = ${dms(ang)} = ${fmt(ang*200/180)} gon`)],
+        [`Angolo di inclinazione = ${dms(ang)}`,`Angolo di inclinazione = ${fmt(ang*200/180)} gon`]);}
+  }
+  if(/\b(scala|rappresentazione)\b[^.\n]{0,30}1\s*[:\/]\s*(\d+)/.test(t)){
+    const sc=num(t.match(/1\s*[:\/]\s*(\d+)/)[1]);
+    const vals=[...raw.matchAll(new RegExp(N+"\\s*(cm|mm|m)\\b","gi"))].filter(m=>num(m[1])!==1);
+    if(vals.length){const steps=[],results=[];
+      for(const m of vals){const v=num(m[1]);
+        if(m[2]==="m"){const cm=v*100/sc;steps.push(step("da reale a carta","scala 1:"+sc,"carta = reale/scala",`${fmt(v)} m / ${sc}`,`${fmt(cm)} cm`));results.push(`${fmt(v)} m reali = ${fmt(cm)} cm su carta`)}
+        else{const real=v*(m[2]==="mm"?0.1:1)*sc/100;steps.push(step("da carta a reale","scala 1:"+sc,"reale = carta·scala",`${fmt(v)} ${m[2]} · ${sc}`,`${fmt(real)} m`));results.push(`${fmt(v)} ${m[2]} su carta = ${fmt(real)} m reali`)}}
+      return bookCase("Scala di rappresentazione",steps,results);}
+  }
+  if(/\b(arco|corda|freccia)\b/.test(t)&&/raggio|cerchio|circonferenza|curva/.test(t)){
+    const R=raw.match(new RegExp("(?:raggio|R)\\s*(?:=|:|di)?\\s*"+N+"\\s*m","i"));
+    const a=angVal(new RegExp("(?:angolo(?:\\s+al\\s+centro)?|α|delta)\\s*(?:=|:|di)?\\s*"+N+"\\s*(gon|rad|°|gradi)?","i"));
+    if(R&&a){const r=num(R[1]),th=a.deg*Math.PI/180,arc=r*th,chord=2*r*Math.sin(th/2),sag=r*(1-Math.cos(th/2)),tan=r*Math.tan(th/2);
+      return bookCase("Arco, corda e freccia",[step("elementi della curva","conosciamo raggio e angolo al centro","arco = R·θ(rad); corda = 2R·sen(θ/2); freccia = R(1−cos(θ/2)); tangente = R·tg(θ/2)",
+        `R=${fmt(r)} m, θ=${fmt(a.gon)} gon`,`arco=${fmt(arc)} m; corda=${fmt(chord)} m; freccia=${fmt(sag)} m; tangente=${fmt(tan)} m`)],
+        [`Arco = ${fmt(arc)} m`,`Corda = ${fmt(chord)} m`,`Freccia = ${fmt(sag)} m`,`Tangente = ${fmt(tan)} m`]);}
+  }
+  if(/parallelogramma/.test(t)&&/area/.test(t)){
+    const sides=[...raw.matchAll(new RegExp(N+"\\s*m\\b","g"))].map(m=>num(m[1]));
+    const ang=angVal(new RegExp(N+"\\s*(gon|°)","i"));
+    if(sides.length>=2&&ang){const A=sides[0]*sides[1]*Math.sin(ang.deg*Math.PI/180);
+      return bookCase("Parallelogramma",[step("area del parallelogramma","due lati consecutivi e angolo compreso noti","S = a·b·sen(α)",
+        `${fmt(sides[0])}·${fmt(sides[1])}·sen(${fmt(ang.deg)}°)`,`S = ${fmt(A)} m²`)],[`Area = ${fmt(A)} m²`,`Perimetro = ${fmt(2*(sides[0]+sides[1]))} m`]);}}
+  if(/funzioni trigonometriche di/.test(t)){
+    const results=[];
+    for(const m of raw.matchAll(new RegExp(N+"\\s*°","g"))){const deg=num(m[1]),r=deg*Math.PI/180;
+      results.push(`sen ${fmt(deg)}° = ${fmt(Math.sin(r),6)}`,`cos ${fmt(deg)}° = ${fmt(Math.cos(r),6)}`,`tg ${fmt(deg)}° = ${fmt(Math.tan(r),6)}`);}
+    if(results.length)return bookCase("Funzioni goniometriche",[step("valori delle funzioni","angoli noti","sen, cos, tg di ciascun angolo","","vedi risultati")],results);}
+  if(/equilatero/.test(t)&&/radianti|angoli/.test(t)){
+    return bookCase("Triangolo equilatero",[step("angoli interni","tre angoli uguali, somma 180° = π rad","α = π/3",
+      "180°/3","α = β = γ = 60° = 66,6667 gon = 1,047198 rad")],
+      ["α = 1,047198 rad","β = 1,047198 rad","γ = 1,047198 rad","Angolo interno = 60,0000°","Angolo interno = 66,6667 gon"]);}
+  if(/letture|staz\.|stazione/.test(t)&&!/bessel|zenital/.test(t)){
+    const reads=[...raw.matchAll(/(?<![A-Za-z])([A-Z])\s+(\d+(?:[.,]\d+)?)\s*(gon|°)?(?=[\s,;]|$)/g)]
+      .map(m=>({n:m[1],v:num(m[2]),u:m[3]||"gon"})).filter(r=>r.v<=400);
+    const uniqReads=[...new Map(reads.map(r=>[r.n+"|"+r.v,r])).values()];
+    if(uniqReads.length>=2){
+      const full=uniqReads[0].u==="°"?360:400,steps=[],results=[];
+      for(let i=1;i<uniqReads.length;i++){
+        const d=((uniqReads[i].v-uniqReads[i-1].v)%full+full)%full;
+        steps.push(step(`angolo ${uniqReads[i-1].n}→${uniqReads[i].n} dalle letture`,"differenza delle letture azimutali alla stazione",
+          "angolo = lettura finale − lettura iniziale (mod "+full+")",
+          `${fmt(uniqReads[i].v)} − ${fmt(uniqReads[i-1].v)}`,`angolo = ${fmt(d)} ${uniqReads[0].u}`));
+        results.push(`Angolo ${uniqReads[i-1].n}${uniqReads[i].n} = ${fmt(d)} ${uniqReads[0].u}`);}
+      if(/giro/.test(t)&&uniqReads.length>=3){
+        const diffs=uniqReads.map((r,i)=>((uniqReads[(i+1)%uniqReads.length].v-r.v)%full+full)%full);
+        const sum=diffs.reduce((x,y)=>x+y,0);
+        results.push(`Somma giro d'orizzonte = ${fmt(sum)} ${uniqReads[0].u}`);}
+      return bookCase("Libretto angolare (differenze di letture)",steps,results);}
+  }
+  // 4) Libretti angolari: Bessel CS/CD, indice zenitale, giro d'orizzonte
+  const cs=[...raw.matchAll(new RegExp("(?:CS|cerchio\\s+sinistro|sinistra)\\s*(?:=|:)?\\s*"+N+"\\s*(gon|°)?","gi"))];
+  const cd=[...raw.matchAll(new RegExp("(?:CD|cerchio\\s+destro|destra)\\s*(?:=|:)?\\s*"+N+"\\s*(gon|°)?","gi"))];
+  if(cs.length&&cd.length&&/bessel|zenital|indice|libretto|lettur/.test(t)){
+    const zen=/zenital/.test(t),full=zen?400:400,steps=[],results=[];
+    const csU=[...new Map(cs.map(m=>[m[1],m])).values()],cdU=[...new Map(cd.map(m=>[m[1],m])).values()];const n=Math.min(csU.length,cdU.length);
+    for(let i=0;i<n;i++){const a=num(csU[i][1]),b=num(cdU[i][1]);
+      if(zen){const z=((a+full-b)%full+full)%full/2,idx=(a+b-full)/2;
+        steps.push(step(`angolo zenitale e indice (coppia ${i+1})`,"letture coniugate CS/CD al cerchio zenitale","z = (CS + 400 − CD)/2; errore d'indice i = (CS + CD − 400)/2",
+          `CS=${fmt(a)} gon, CD=${fmt(b)} gon`,`z = ${fmt(z)} gon; i = ${fmt(idx)} gon`));
+        results.push(`Angolo zenitale z = ${fmt(z)} gon`,`Errore di indice i = ${fmt(idx)} gon`);}
+      else{const mean=((a+((b+200)%400))/2),twoC=((b-a-200+600)%400)-200;
+        steps.push(step(`direzione media Bessel (coppia ${i+1})`,"media delle letture coniugate elimina l'errore di collimazione","direzione = (CS + CD−200)/2; 2c = CD − CS − 200",
+          `CS=${fmt(a)} gon, CD=${fmt(b)} gon`,`direzione = ${fmt(mean)} gon; 2c = ${fmt(twoC)} gon`));
+        results.push(`Direzione media = ${fmt(mean)} gon`,`2c (doppio errore di collimazione) = ${fmt(twoC)} gon`);}}
+    return bookCase(zen?"Libretto zenitale (indice)":"Libretto angolare (Bessel)",steps,results);
+  }
+  if(/giro d'orizzonte|chiusura.*orizzonte|strati/.test(t)){
+    const reads=[...raw.matchAll(new RegExp("(?:lettura|direzione)\\s*(?:[A-Z0-9]+\\s*)?(?:=|:)?\\s*"+N+"\\s*gon","gi"))].map(m=>num(m[1]));
+    if(reads.length>=3){const diffs=reads.slice(1).map((v,i)=>((v-reads[i])%400+400)%400);
+      const sum=diffs.reduce((a,b)=>a+b,0),err=400-sum,corr=err/diffs.length;
+      const comp=diffs.map(d=>d+corr);
+      return bookCase("Giro d'orizzonte",[step("compensazione del giro d'orizzonte","la somma degli angoli giro deve fare 400 gon","e = 400 − Σ; correzione = e/n",
+        `Σ=${fmt(sum)} gon, e=${fmt(err)} gon`,`angoli compensati: ${comp.map(c=>fmt(c)+" gon").join("; ")}`)],
+        [...diffs.map((d,i)=>`Angolo ${i+1} misurato = ${fmt(d)} gon`),`Errore di chiusura = ${fmt(err)} gon`,
+         ...comp.map((c,i)=>`Angolo ${i+1} compensato = ${fmt(c)} gon`),`Somma compensata = ${fmt(comp.reduce((a,b)=>a+b,0))} gon`]);}
+  }
+  // 5) Stadia / distanze indirette / Do-Di / quota da zenitale
+  if(/stadia|distanza indiretta|angolo parallattico|mira orizzontale|tacheometr/.test(t)||/\bK\s*=\s*\d/.test(raw)){
+    const K=(raw.match(/\bK\s*=\s*(\d+(?:[.,]\d+)?)/)||[])[1];
+    const s=raw.match(new RegExp("(?:intervallo|lettura\\s+stadimetrica|s)\\s*(?:=|:|di)?\\s*"+N+"\\s*m","i"));
+    const phi=angVal(new RegExp("(?:φ|phi|inclinazione|angolo\\s+di\\s+inclinazione)\\s*(?:=|:|di)?\\s*"+N+"\\s*(gon|°|gradi)?","i"));
+    const zen=angVal(new RegExp("(?:zenitale|z)\\s*(?:=|:|di)?\\s*"+N+"\\s*(gon|°|gradi)?","i"));
+    if(s){const k=K?num(K):100,sv=num(s[1]);
+      const incl=phi?phi.deg:(zen?90-zen.deg:0),r=incl*Math.PI/180;
+      const D=k*sv*Math.cos(r)**2,dh=k*sv*Math.sin(r)*Math.cos(r);
+      return bookCase("Distanza indiretta (stadia)",[step("distanza orizzontale con la stadia","costante stadimetrica K e intervallo s sulla stadia verticale","D = K·s·cos²φ; Δh = K·s·senφ·cosφ",
+        `K=${fmt(k)}, s=${fmt(sv)} m, φ=${fmt(incl)}°`,`D = ${fmt(D)} m; Δh = ${fmt(dh)} m`)],
+        [`Distanza orizzontale D = ${fmt(D)} m`,`Dislivello Δh = ${fmt(dh)} m`]);}
+  }
+  if(/\bDo\b|\bDi\b|distanza topografica|distanza inclinata/.test(t)){
+    const Do=raw.match(new RegExp("\\bDo\\s*(?:=|:)?\\s*"+N,"i")),Di=raw.match(new RegExp("\\bDi\\s*(?:=|:)?\\s*"+N,"i"));
+    const zen=angVal(new RegExp("(?:zenitale|z|φ)\\s*(?:=|:|di)?\\s*"+N+"\\s*(gon|°|gradi)?","i"));
+    const incl=Do?num(Do[1]):Di?num(Di[1]):null;
+    if(incl&&zen){const D=incl*Math.sin(zen.deg*Math.PI/180),dh=incl*Math.cos(zen.deg*Math.PI/180);
+      return bookCase("Distanza topografica",[step("riduzione all'orizzonte","distanza inclinata e angolo zenitale noti","D = Di·sen(z); Δh = Di·cos(z)",
+        `Di=${fmt(incl)} m, z=${fmt(zen.gon)} gon`,`D = ${fmt(D)} m; Δh = ${fmt(dh)} m`)],
+        [`Distanza orizzontale D = ${fmt(D)} m`,`Dislivello Δh = ${fmt(dh)} m`]);}
+  }
+  if(/\bDo\b|\bDi\b/.test(raw)){
+    const Do=(raw.match(new RegExp("\\bDo\\s*=\\s*"+N,"i"))||[])[1];
+    const Di=(raw.match(new RegExp("\\bDi\\s*=\\s*"+N,"i"))||[])[1];
+    const phi=angVal(new RegExp("(?:φ|phi|zenitale)\\s*(?:[A-Z]{2})?\\s*=\\s*"+N+"\\s*(gon|°)?","i"));
+    const QA=(raw.match(new RegExp("\\bQA\\s*=\\s*"+N,"i"))||[])[1];
+    const QB=(raw.match(new RegExp("\\bQB\\s*=\\s*"+N,"i"))||[])[1];
+    if((Do||Di)&&phi){const z=phi.deg*Math.PI/180;
+      const di=Di?num(Di):num(Do)/Math.sin(z),do_=Do?num(Do):num(Di)*Math.sin(z),dh=di*Math.cos(z);
+      const results=[`Distanza inclinata Di = ${fmt(di)} m`,`Distanza orizzontale Do = ${fmt(do_)} m`,`Dislivello Δh = ${fmt(dh)} m`];
+      if(QA)results.push(`Quota QB = ${fmt(num(QA)+dh)} m`);
+      if(QB)results.push(`Quota QA = ${fmt(num(QB)-dh)} m`);
+      return bookCase("Distanza topografica e quote",
+        [step("riduzione con angolo zenitale φ","distanza e angolo zenitale noti","Di = Do/sen(φ); Do = Di·sen(φ); Δh = Di·cos(φ); QB = QA+Δh",
+          `φ=${fmt(phi.gon)} gon`,`Di=${fmt(di)} m; Do=${fmt(do_)} m; Δh=${fmt(dh)} m`)],results);}
+    if(Do&&Di){const phiDeg=Math.asin(Math.min(1,num(Do)/num(Di)))*180/Math.PI,dh=Math.sqrt(Math.max(0,num(Di)**2-num(Do)**2));
+      const results=[`Angolo zenitale φ = ${fmt(phiDeg*200/180)} gon`,`Dislivello |Δh| = ${fmt(dh)} m`];
+      if(QB)results.push(`Quota QA = ${fmt(num(QB)-dh)} m (se B è più alto)`);
+      return bookCase("Distanza topografica e quote",
+        [step("angolo zenitale da Do e Di","distanza orizzontale e inclinata note","sen(φ)=Do/Di; Δh=√(Di²−Do²)",
+          `Do=${fmt(num(Do))} m, Di=${fmt(num(Di))} m`,`φ=${fmt(phiDeg*200/180)} gon; |Δh|=${fmt(dh)} m`)],results);}
+  }
+  // 6) Polari <-> cartesiane, parziali/totali, irradiamento
+  const coordPairs={};
+  for(const m of raw.matchAll(new RegExp("\\b([XY])_?([A-Z])\\s*=\\s*"+N,"g")))(coordPairs[m[2]]=coordPairs[m[2]]||{})[m[1]]=num(m[3]);
+  const azRows=[...raw.matchAll(new RegExp("Az([A-Z])([A-Z])\\s*=\\s*"+N+"\\s*(gon|rad|°)?","g"))];
+  const sideRows={};
+  for(const m of raw.matchAll(new RegExp("\\b([A-Z]{2})\\s*=\\s*"+N+"\\s*m\\b","g")))sideRows[m[1]]=num(m[2]);
+  if(/polari|cartesiane|parziali|totali|irradiamento/.test(t)||(azRows.length&&Object.keys(coordPairs).length)){
+    const pts={},steps=[],results=[];
+    for(const [n,c] of Object.entries(coordPairs))if("X"in c&&"Y"in c)pts[n]=[c.X,c.Y];
+    if(!Object.keys(pts).length&&azRows.length)pts[azRows[0][1]]=[0,0];
+    if(!Object.keys(pts).length&&/irradiamento|stazione/.test(t)){const st=(raw.match(/stazione\s+(?:in\s+)?([A-Z])\b/i)||[])[1]||"S";pts[st]=[0,0];
+      steps.push(step("stazione","nessuna coordinata data: pongo la stazione nell'origine","S=(0;0)","",`${st} = (0,0000; 0,0000) m`));}
+    let progress=true,guard=0;
+    while(progress&&guard++<20){progress=false;
+      for(const m of azRows){const[,a,b,v,u]=m,az=degOf(num(v),unitOf(u||"gon"));
+        const d=sideRows[a+b]??sideRows[b+a];
+        if(pts[a]&&!pts[b]&&d!==undefined){const dx=d*sin(az),dy=d*cos(az);pts[b]=[pts[a][0]+dx,pts[a][1]+dy];progress=true;
+          steps.push(step(`coordinate parziali e totali ${a}→${b}`,"azimut e distanza noti dal punto noto","ΔX = d·sen(Az); ΔY = d·cos(Az); X = X0+ΔX; Y = Y0+ΔY",
+            `d=${fmt(d)} m, Az=${fmt(gonOf(az,"deg"))} gon`,`ΔX=${fmt(dx)} m; ΔY=${fmt(dy)} m; ${b} = (${fmt(pts[b][0])}; ${fmt(pts[b][1])}) m`));
+          results.push(`ΔX ${a}${b} = ${fmt(dx)} m`,`ΔY ${a}${b} = ${fmt(dy)} m`,`X${b} = ${fmt(pts[b][0])} m`,`Y${b} = ${fmt(pts[b][1])} m`,`${b} = (${fmt(pts[b][0])}; ${fmt(pts[b][1])}) m`);}
+        else if(pts[a]&&pts[b]&&d===undefined){const dx=pts[b][0]-pts[a][0],dy=pts[b][1]-pts[a][1];
+          if(!results.some(r=>r.startsWith(`Distanza ${a}${b}`))){
+            steps.push(step(`polari di ${a}${b} dalle cartesiane`,"coordinate di entrambi i punti note","d = √(ΔX²+ΔY²); Az = atan2(ΔX,ΔY)",
+              `ΔX=${fmt(dx)} m, ΔY=${fmt(dy)} m`,`d=${fmt(Math.hypot(dx,dy))} m; Az=${fmt(((Math.atan2(dx,dy)*180/Math.PI+360)%360)*200/180)} gon`));
+            results.push(`Distanza ${a}${b} = ${fmt(Math.hypot(dx,dy))} m`,`Azimut (${a}${b}) = ${fmt(((Math.atan2(dx,dy)*180/Math.PI+360)%360)*200/180)} gon`);}}}}
+    if(results.length){
+      const names=Object.keys(pts);
+      const lines=azRows.filter(m=>pts[m[1]]&&pts[m[2]]).map(m=>({name:m[1]+m[2],p1:pts[m[1]],p2:pts[m[2]]}));
+      return bookCase(/irradiamento/.test(t)?"Irradiamento":"Coordinate polari e cartesiane",steps,results,pts,lines);}
+  }
+  if(/azimut|modulo|polari/.test(t)){
+    const azm=angVal(new RegExp("azimut\\s*(?:=|:|di)?\\s*"+N+"\\s*(gon|°|gradi)?","i"));
+    const mod=raw.match(new RegExp("modulo\\s*(?:=|:|di)?\\s*"+N,"i"));
+    const xm=raw.match(new RegExp("\\bX\\s*=\\s*"+N)),ym=raw.match(new RegExp("\\bY\\s*=\\s*"+N));
+    if(azm&&mod){const d=num(mod[1]),x=d*sin(azm.deg),y=d*cos(azm.deg);
+      return bookCase("Coordinate polari e cartesiane",[step("da polari a cartesiane","azimut e modulo noti","X = d·sen(Az); Y = d·cos(Az)",
+        `d=${fmt(d)} m, Az=${fmt(azm.gon)} gon`,`X=${fmt(x)} m; Y=${fmt(y)} m`)],
+        [`Ascissa X = ${fmt(x)} m`,`Ordinata Y = ${fmt(y)} m`,`Modulo = ${fmt(d)} m`,`Azimut = ${fmt(azm.gon)} gon`],{P:[x,y]});}
+    if(xm&&ym){const x=num(xm[1]),y=num(ym[1]),d=Math.hypot(x,y),az=(Math.atan2(x,y)*180/Math.PI+360)%360;
+      return bookCase("Coordinate polari e cartesiane",[step("da cartesiane a polari","coordinate X e Y note","modulo = √(X²+Y²); Az = atan2(X,Y)",
+        `X=${fmt(x)} m, Y=${fmt(y)} m`,`modulo=${fmt(d)} m; Az=${fmt(az*200/180)} gon`)],
+        [`Modulo = ${fmt(d)} m`,`Azimut = ${fmt(az*200/180)} gon`,`Azimut = ${fmt(az)}°`],{P:[x,y]});}
+  }
+  // 7) Rototraslazione / sistema locale
+  if(/rototraslazione|sistema locale|trasformazione di coordinate/.test(t)){
+    const pairs={};
+    for(const m of raw.matchAll(new RegExp("\\b([A-Z])\\s*=\\s*\\(\\s*"+N+"\\s*[,;]\\s*"+N+"\\s*\\)","g")))pairs[m[1]]=[num(m[2]),num(m[3])];
+    const names=Object.keys(pairs);
+    if(names.length>=3){
+      const [A,B]=names,src=pairs,steps=[],results=[];
+      // Due punti comuni A,B noti in entrambi i sistemi se scritti A' B'; altrimenti ruota su AB come asse X locale
+      const Ap=pairs[A+"'"],Bp=pairs[B+"'"];
+      if(Ap&&Bp){const v1=[pairs[B][0]-pairs[A][0],pairs[B][1]-pairs[A][1]],v2=[Bp[0]-Ap[0],Bp[1]-Ap[1]];
+        const sc=Math.hypot(...v2)/Math.hypot(...v1),th=Math.atan2(v2[1],v2[0])-Math.atan2(v1[1],v1[0]);
+        steps.push(step("parametri di rototraslazione","due punti comuni nei due sistemi","scala k = |A'B'|/|AB|; rotazione θ = azimut(A'B') − azimut(AB)",
+          `k=${fmt(sc,6)}, θ=${fmt(th*180/Math.PI)}°`,`k = ${fmt(sc,6)}; θ = ${fmt(th*200/Math.PI)} gon`));
+        results.push(`Scala k = ${fmt(sc,6)}`,`Rotazione θ = ${fmt(th*200/Math.PI)} gon`);
+        for(const n of names){if(n.endsWith("'"))continue;const dx=pairs[n][0]-pairs[A][0],dy=pairs[n][1]-pairs[A][1];
+          const x=Ap[0]+sc*(dx*Math.cos(th)-dy*Math.sin(th)),y=Ap[1]+sc*(dx*Math.sin(th)+dy*Math.cos(th));
+          results.push(`${n}' = (${fmt(x)}; ${fmt(y)}) m`);}
+        return bookCase("Rototraslazione",steps,results,pairs);}
+      const th=Math.atan2(pairs[B][1]-pairs[A][1],pairs[B][0]-pairs[A][0]);
+      steps.push(step("sistema locale con origine in "+A+" e asse X su "+A+B,"sistema locale richiesto dalla traccia","x' = ΔX·cosθ+ΔY·senθ; y' = −ΔX·senθ+ΔY·cosθ",
+        `θ=${fmt(th*200/Math.PI)} gon`,`origine ${A}, asse X verso ${B}`));
+      for(const n of names){const dx=pairs[n][0]-pairs[A][0],dy=pairs[n][1]-pairs[A][1];
+        results.push(`${n} locale = (${fmt(dx*Math.cos(th)+dy*Math.sin(th))}; ${fmt(-dx*Math.sin(th)+dy*Math.cos(th))}) m`);}
+      return bookCase("Sistema locale",steps,results,pairs);
+    }
+  }
+  // 8) Teoria degli errori / statistica delle misure
+  if(/errore medio|scarto|deviazione standard|tolleranza|media (?:delle|delle misure)|misure ripetute/.test(t)){
+    const list=(raw.match(/(?:misure|valori|letture)\s*(?:=|:)?\s*([\d.,;\s]+)/i)||[])[1];
+    const vals=list?list.split(/[;\s]+/).map(x=>num(x)).filter(Number.isFinite):[];
+    if(vals.length>=2){const mean=vals.reduce((a,b)=>a+b,0)/vals.length;
+      const sc=vals.map(v=>v-mean),s=Math.sqrt(sc.reduce((a,b)=>a+b*b,0)/(vals.length-1)),sm=s/Math.sqrt(vals.length);
+      return bookCase("Teoria degli errori",[step("media e scarti","misure ripetute della stessa grandezza","media = Σx/n; s = √(Σv²/(n−1)); errore medio della media = s/√n",
+        `n=${vals.length}, Σ=${fmt(vals.reduce((a,b)=>a+b,0))}`,`media=${fmt(mean)}; s=${fmt(s)}; errore medio=${fmt(sm)}`)],
+        [`Media = ${fmt(mean)}`,...sc.map((v,i)=>`Scarto ${i+1} = ${fmt(v)}`),
+         `Deviazione standard s = ${fmt(s)}`,`Errore medio della media = ${fmt(sm)}`,`Tolleranza (3s) = ${fmt(3*s)}`]);}
+  }
+  // 9) Ottica / lenti
+  if(/lente|focale|ingrandimento|ottica/.test(t)){
+    const f=raw.match(new RegExp("(?:focale|f)\\s*(?:=|:|di)?\\s*"+N+"\\s*(mm|cm|m)?","i"));
+    const p=raw.match(new RegExp("(?:oggetto|distanza\\s+oggetto|p)\\s*(?:=|:|di)?\\s*"+N+"\\s*(mm|cm|m)?","i"));
+    const q=raw.match(new RegExp("(?:immagine|distanza\\s+immagine|q)\\s*(?:=|:|di)?\\s*"+N+"\\s*(mm|cm|m)?","i"));
+    const toM=(m)=>m?num(m[1])*(m[2]==="mm"?0.001:m[2]==="cm"?0.01:1):null;
+    const F=toM(f),P=toM(p),Q=toM(q);
+    if([F,P,Q].filter(x=>x!==null).length>=2){
+      const f2=F??(P*Q/(P+Q)),p2=P??(F*Q/(Q-F)),q2=Q??(F*P/(P-F)),G=q2/p2;
+      return bookCase("Ottica (lente sottile)",[step("equazione della lente","due delle tre grandezze f, p, q sono note","1/f = 1/p + 1/q; ingrandimento G = q/p",
+        `f=${fmt(f2)} m, p=${fmt(p2)} m`,`q=${fmt(q2)} m; G=${fmt(G)}×`)],
+        [`Distanza focale f = ${fmt(f2)} m`,`Distanza oggetto p = ${fmt(p2)} m`,`Distanza immagine q = ${fmt(q2)} m`,`Ingrandimento G = ${fmt(G)}×`]);}
+  }
+  // 10) Ellissoide / sfericità e rifrazione
+  if(/ellissoide|geoide|sfericità|rifrazione|raggio di curvatura|meridiano|primo verticale/.test(t)){
+    const lat=angVal(new RegExp("(?:latitudine|φ)\\s*(?:=|:|di)?\\s*"+N+"\\s*(gon|°|gradi)?","i"));
+    const d=raw.match(new RegExp("(?:distanza|d)\\s*(?:=|:|di)?\\s*"+N+"\\s*(km|m)","i"));
+    const a=6378137,e2=0.00669437999014,phi=lat?lat.deg*Math.PI/180:Math.PI/4;
+    const W=Math.sqrt(1-e2*Math.sin(phi)**2),M=a*(1-e2)/W**3,Nr=a/W,Rm=Math.sqrt(M*Nr);
+    const steps=[step("raggi di curvatura WGS84","ellissoide WGS84, latitudine "+(lat?fmt(lat.deg)+"°":"45° (assunta, dichiarata)"),
+      "M = a(1−e²)/W³; N = a/W; R = √(M·N)",`φ=${fmt(phi*180/Math.PI)}°`,`M=${fmt(M,1)} m; N=${fmt(Nr,1)} m; R=${fmt(Rm,1)} m`)];
+    const results=[`Raggio meridiano M = ${fmt(M,1)} m`,`Gran normale N = ${fmt(Nr,1)} m`,`Raggio medio R = ${fmt(Rm,1)} m`];
+    if(d){const dist=num(d[1])*(d[2]==="km"?1000:1),corr=0.42*dist*dist/Rm;
+      steps.push(step("correzione di sfericità e rifrazione","distanza nota","c = 0,42·d²/R",`d=${fmt(dist)} m`,`c = ${fmt(corr)} m`));
+      results.push(`Correzione sfericità+rifrazione = ${fmt(corr)} m`);}
+    return bookCase("Ellissoide e sfericità",steps,results);
+  }
+  // 11) Livellazione semplice: quota da dislivello
+  if(/livellazione|quota/.test(t)&&/dislivello|Δh|lettura/.test(t)){
+    const q0=raw.match(new RegExp("(?:quota\\s+(?:iniziale|di\\s+partenza|del\\s+punto\\s+[A-Z])|Q[A-Z]?)\\s*(?:=|:|di)?\\s*"+N,"i"));
+    const dh=raw.match(new RegExp("(?:dislivello|Δh)\\s*(?:=|:|di)?\\s*"+N,"i"));
+    const back=raw.match(new RegExp("(?:lettura\\s+indietro|indietro)\\s*(?:=|:|di)?\\s*"+N,"i"));
+    const fore=raw.match(new RegExp("(?:lettura\\s+avanti|avanti)\\s*(?:=|:|di)?\\s*"+N,"i"));
+    const delta=dh?num(dh[1]):(back&&fore?num(back[1])-num(fore[1]):null);
+    if(q0&&delta!==null){const q=num(q0[1])+delta;
+      return bookCase("Livellazione",[step("quota del punto","quota di partenza e dislivello noti","Q = Q0 + Δh; Δh = lettura indietro − lettura avanti",
+        `Q0=${fmt(num(q0[1]))} m, Δh=${fmt(delta)} m`,`Q = ${fmt(q)} m`)],
+        [`Dislivello Δh = ${fmt(delta)} m`,`Quota Q = ${fmt(q)} m`]);}
+  }
+  return null;
+}
+
 $("solve").onclick=()=>{
   aiRun++;
   try{
@@ -1096,7 +1485,10 @@ $("solve").onclick=()=>{
     const problems=vertexProblems(source,$("trace").value);
     if(problems.length)throw new Error("DA CORREGGERE: "+problems.join("; "));
     try{
-    if(/triangolazione|triangolo\s+[A-Z]{3}/i.test(source)||/\b[A-Z]{3}\s*[:\-]\s*[^\n]*=/i.test(source)){
+    const book=(()=>{try{return solveBook(source,$("trace").value)}catch(e){return null}})();
+    if(book){constructionCase=book;autoResults=[];
+      $("filter").innerHTML="<option>Solo "+esc(book.method)+"</option>";$("filter").disabled=false;
+    }else if(/triangolazione|triangolo\s+[A-Z]{3}/i.test(source)||/\b[A-Z]{3}\s*[:\-]\s*[^\n]*=/i.test(source)){
       const c=solveTriangulation(source);
       autoResults=[{method:"Triangolazione",cases:[c],error:""}];
       $("filter").innerHTML="<option>Solo Triangolazione</option>";$("filter").disabled=false;
@@ -1128,7 +1520,13 @@ $("solve").onclick=()=>{
     if("A"in vv&&"B"in vv&&"C"in vv&&Math.abs(vv.A+vv.B+vv.C-180)>1e-9)
       $("status").innerHTML='<span class="ok">Somma angoli '+(vv.A+vv.B+vv.C).toFixed(4).replace(".",",")+'° = '+((vv.A+vv.B+vv.C)*200/180).toFixed(4).replace(".",",")+' gon ≠ 200 gon: li ho compensati (tabella angoli compensati nello svolgimento e nei risultati) e ho calcolato con gli angoli compensati.</span>';
     else $("status").innerHTML='<span class="ok">Risoluzione automatica completata.</span> Ora scegli cosa mostrare.';
-    addGreekInfo(greek);render();startAnimation();verifyWithGemini();
+    addGreekInfo(greek);render();startAnimation();
+    const unk=$("unknowns").value.split(/[;,]/).map(x=>x.trim()).filter(Boolean);
+    const resText=[...(constructionCase?constructionCase.results:[]),...autoResults.flatMap(r=>r.cases.flatMap(c=>c.results))].join(" ").toLowerCase();
+    const missingU=unk.filter(u=>{const k=u.toLowerCase().replace(/^(coordinate di|distanza|lato)\s+/,"").trim();
+      return k.length>2&&!resText.includes(k.split(" ")[0])});
+    if(missingU.length)$("status").innerHTML='<span class="error">ATTENZIONE: queste incognite non compaiono nei risultati: '+esc(missingU.join("; "))+'.</span> Controlla dati e traccia.';
+    verifyWithGemini();
   }catch(e){
     if($("trace").value.trim()&&!autoResults.some(r=>r.cases.length)&&!constructionCase){solveWithAI(e.message);return}
     $("summary").innerHTML="<b>ERRORE</b>\n"+esc(e.message);$("solution").innerHTML="";$("table").innerHTML="";
@@ -1174,7 +1572,7 @@ function declaredVertices(trace){
   let m=t.match(/^\s*VERTICI\s*:\s*([^\n]*)/m);
   if(m){const v=uniq(m[1].match(/\b[A-Z]+\b/g)?.join("").split("")||[]);if(v.length>1)return v}
   const names=[];
-  for(const x of t.matchAll(/(?:[Qq]uadril|[Qq]uadrang|[Pp]oligono|[Pp]entagono|[Ee]sagono|[Aa]ppezzamento|[Tt]erreno|[Pp]articella|[Ff]igura|[Tt]riangol|[Tt]rapezio|[Rr]ettangolo|[Pp]arallelogramm|TRIANGOLO|QUADRILATERO|POLIGONO)[^\n.=]{0,30}?\b([A-Z]{3,8})\b/g))if(good(x[1]))names.push(x[1]);
+  for(const x of t.matchAll(/(?:[Qq]uadril|[Qq]uadrang|[Pp]oligono|[Pp]entagono|[Ee]sagono|[Aa]ppezzamento|[Tt]erreno|[Pp]articella|[Ff]igura|[Tt]riangol|[Tt]rapezio|[Ss]pezzata|[Rr]ettangolo|[Pp]arallelogramm|TRIANGOLO|QUADRILATERO|POLIGONO)[^\n.=]{0,30}?\b([A-Z]{3,8})\b/g))if(good(x[1]))names.push(x[1]);
   for(const x of t.matchAll(/^\s*TRIANGOLO\s+([A-Z]{3})\b/gm))names.push(x[1]);
   m=t.match(/[Vv]ertici\s+(?:sono\s+|del\s+\w+\s+)?((?:[A-Z]\b(?:\s*[,;\-]\s*|\s+e\s+|\s+)?){2,10}|[A-Z]{3,8}\b)/);
   if(m)names.unshift(m[1].match(/[A-Z]/g).join(""));
@@ -1201,6 +1599,7 @@ function vertexProblems(data,trace){
   for(const row of String(data).split(/[\n;]/)){
     const r=row.trim().replace(/^(BASE|TRIANGOLO)\s+/,"");if(!r||/^DA CORREGGERE/.test(r))continue;
     const refs=[];
+    if(/^(Az[A-Z]{2}|Az|S|p|ha|hb|hc|ma|mb|mc|R|r|Ra|Rb|Rc|K|Do|Di|Q|quota)\s*=/.test(r))continue;
     let m=r.match(/^[XY]_?([A-Z])\s*=/);if(m)refs.push(m[1]);
     else{m=r.match(/^([A-Z]{1,3})[1-9]?\s*[=:](?!\s*(?:area|polygon_area|circle|midpoint|intersection)\b)/);if(m)refs.push(m[1])}
     for(const x of r.matchAll(/(?:segment|line|ray|midpoint|area|polygon_area|intersection)\s*\(([^)]*)\)/g))refs.push(...(x[1].match(/\b[A-Z]{1,2}\b/g)||[]));
@@ -1208,7 +1607,7 @@ function vertexProblems(data,trace){
     const b=uniq(refs.flatMap(bad));
     if(b.length)out.push(`«${row.trim()}» usa ${b.join(", ")}, non dichiarato (vertici: ${decl.join("")})`);
   }
-  return uniq(out);
+  return uniq([...out,...dataConflicts(data)]);
 }
 // Poligono con più di 3 vertici (es. AEBF): lati e angoli interni, o coordinate
 function solvePolygon(source){
@@ -1245,13 +1644,24 @@ function solvePolygon(source){
     steps.push(`PASSAGGIO — verifica di chiusura\nFormula base: lato di chiusura ${verts[n-1]}${verts[0]} = √((ΔX)²+(ΔY)²)\nRisultato: ${verts[n-1]}${verts[0]} calcolato = ${fmt(close)} m${given!==undefined?`; dato = ${fmt(given)} m; scarto = ${fmt(Math.abs(close-given))} m`:""}`);
     if(given!==undefined&&Math.abs(close-given)>0.05)steps.push("Attenzione: lo scarto di chiusura è grande, controlla lati e angoli letti.");
   }
+  const open=/spezzata/i.test($("trace").value)&&!/spezzata\s+chiusa/i.test($("trace").value);
   let per=0;const lines=[];
-  for(let i=0;i<n;i++){const a=verts[i],b=verts[(i+1)%n],L=Math.hypot(pts[b][0]-pts[a][0],pts[b][1]-pts[a][1]);per+=L;
+  for(let i=0;i<(open?n-1:n);i++){const a=verts[i],b=verts[(i+1)%n],L=Math.hypot(pts[b][0]-pts[a][0],pts[b][1]-pts[a][1]);per+=L;
     lines.push({name:a+b,p1:pts[a],p2:pts[b]});results.push(`${a}${b} = ${fmt(L)} m`)}
+  if(open){const a=verts[0],b=verts[n-1];
+    results.push(`Distanza ${a}${b} (estremi della spezzata) = ${fmt(Math.hypot(pts[b][0]-pts[a][0],pts[b][1]-pts[a][1]))} m`,
+      `Lunghezza della spezzata = ${fmt(per)} m`);
+    steps.push(`PASSAGGIO — spezzata aperta\nPerché possiamo farlo: la spezzata è aperta, quindi non invento lato di chiusura, perimetro né area.\nRisultato: lunghezza spezzata = ${fmt(per)} m; distanza tra gli estremi ${a}${b} = ${fmt(Math.hypot(pts[b][0]-pts[a][0],pts[b][1]-pts[a][1]))} m`);
+    return {kind:"polygon",points:pts,lines,circles:[],polygons:[],derived:[],steps,results,
+      summary:[`Spezzata aperta ${verts.join("")}`,`Lunghezza = ${fmt(per)} m`,...results]};}
   let area2=0;for(let i=0;i<n;i++){const a=pts[verts[i]],b=pts[verts[(i+1)%n]];area2+=a[0]*b[1]-b[0]*a[1]}
   const area=Math.abs(area2)/2;
   steps.push(`PASSAGGIO — perimetro e superficie ${verts.join("")}\nPerché possiamo farlo: conosciamo tutti i vertici in ordine.\nFormula base: S = |Σ (Xᵢ·Yᵢ₊₁ − Xᵢ₊₁·Yᵢ)| / 2 (formula di Gauss)\nRisultato: perimetro = ${fmt(per)} m; S = ${fmt(area)} m²`);
   results.push(`Perimetro = ${fmt(per)} m`,`S = ${fmt(area)} m²`);
+  verts.forEach((a,i)=>{const b=verts[(i+1)%n],az=(Math.atan2(pts[b][0]-pts[a][0],pts[b][1]-pts[a][1])*180/Math.PI+360)%360;
+    results.push(`Azimut (${a}${b}) = ${dms(az)}`);
+    const prev=verts[(i+n-1)%n],u=[pts[prev][0]-pts[a][0],pts[prev][1]-pts[a][1]],w=[pts[b][0]-pts[a][0],pts[b][1]-pts[a][1]];
+    results.push(`Angolo in ${a} = ${dms(Math.atan2(Math.abs(u[0]*w[1]-u[1]*w[0]),u[0]*w[0]+u[1]*w[1])*180/Math.PI)}`)});
   if(/diagonal/i.test($("trace").value)){
     for(let i=0;i<n;i++)for(let j=i+2;j<n;j++){if(i===0&&j===n-1)continue;
       const d=Math.hypot(pts[verts[j]][0]-pts[verts[i]][0],pts[verts[j]][1]-pts[verts[i]][1]);
@@ -1264,17 +1674,19 @@ function solvePolygon(source){
 // Solutore generale: qualsiasi numero di punti, minimi quadrati su tutti i dati insieme
 function solveNetwork(source){
   const num=s=>parseFloat(String(s).replace(",",".")),N="([+-]?\\d+(?:[.,]\\d+)?)",D=Math.PI/180;
-  let text=greekAngles(source);const known={},obs=[],names=[],skipped=[];
+  let text=normalizeBook(greekAngles(source));const known={},obs=[],names=[],skipped=[];
   const add=(...p)=>p.forEach(c=>{if(!names.includes(c))names.push(c)});
   const take=(rx,fn)=>{text=text.replace(rx,(...m)=>{fn(...m);return " "})};
   take(new RegExp("\\b([XY])_?([A-Z])\\s*=\\s*"+N+"(?:\\s*m\\b)?","g"),(a,k,p,v)=>{(known[p]=known[p]||{})[k]=num(v);add(p)});
   take(new RegExp("(?:\\bAz\\s*\\(?\\s*([A-Z])([A-Z])\\s*\\)?|\\(([A-Z])([A-Z])\\))\\s*=\\s*"+N+"\\s*(gon|rad|°)?","g"),(a,p,q,r,s,v,u)=>{
     const unit=u?angleUnitCode(u,"deg"):angleUnitCode(detectAngleUnit(source),currentAngleUnit());p=p||r;q=q||s;add(p,q);
     obs.push({t:"az",p:[p,q],v:num(v)*(unit==="gon"?.9:unit==="rad"?180/Math.PI:1),label:`Az(${p}${q})`})});
-  take(new RegExp("\\b([A-Z])([A-Z])\\s*=\\s*"+N+"(?!\\d|[.,]\\d|\\s*(?:gon|grad|rad|°))(?:\\s*m\\b)?","g"),(a,p,q,v)=>{add(p,q);obs.push({t:"d",p:[p,q],v:num(v),label:p+q})});
+  take(new RegExp("(?<![+\\-\\/A-Z])\\b([A-Z])([A-Z])\\s*=\\s*"+N+"(?!\\d|[.,]\\d|\\s*(?:gon|grad|rad|°))(?:\\s*m\\b)?","g"),(a,p,q,v)=>{add(p,q);obs.push({t:"d",p:[p,q],v:num(v),label:p+q})});
   const decl=declaredVertices($("trace").value);let area=null;
   take(new RegExp("(?:^|[\\n;])\\s*(?:S|[Aa]rea|[Ss]uperficie)\\s*=\\s*"+N+"\\s*(?:m²|m2|mq)?","g"),(a,v)=>area=num(v));
+  const declEarly=declaredVertices($("trace").value);
   for(const a of angleEntries(text,currentAngleUnit())){
+    if("αβγδ".includes(a.vertex)&&declEarly.length>=3)a.vertex=declEarly["αβγδ".indexOf(a.vertex)]||a.vertex;
     let p;
     if(a.label.length===3)p=a.label.split("");
     else{const v=a.vertex,i=decl.indexOf(v);
@@ -1285,6 +1697,29 @@ function solveNetwork(source){
     add(...p);obs.push({t:"a",p,v:a.degrees>180?360-a.degrees:a.degrees,label:"angolo "+p.join("")});
   }
   if(area!==null&&decl.length>2){add(...decl);obs.push({t:"s",p:decl,v:area,label:"Area "+decl.join("")})}
+  // Dati non standard come vincoli: semiperimetro, altezze, mediane, raggi, somme/differenze/rapporti, parallelismo (trapezio)
+  const tri=decl.length===3?decl:null;
+  const grab=(rx,fn)=>{const m=text.match(rx);if(m)fn(m)};
+  if(tri){add(...tri);
+    grab(/(?:^|[\n;])\s*p\s*=\s*([+-]?\d+(?:[.,]\d+)?)/,m=>obs.push({t:"p",p:tri,v:num(m[1]),label:"semiperimetro p"}));
+    for(const [k,i] of [["a",0],["b",1],["c",2]]){
+      grab(new RegExp("(?:^|[\\n;])\\s*h"+k+"\\s*=\\s*([+-]?\\d+(?:[.,]\\d+)?)"),m=>obs.push({t:"h",p:tri,v:num(m[1]),i,label:"altezza h"+k}));
+      grab(new RegExp("(?:^|[\\n;])\\s*m"+k+"\\s*=\\s*([+-]?\\d+(?:[.,]\\d+)?)"),m=>obs.push({t:"med",p:tri,v:num(m[1]),i,label:"mediana m"+k}));
+      grab(new RegExp("(?:^|[\\n;])\\s*R"+k+"\\s*=\\s*([+-]?\\d+(?:[.,]\\d+)?)"),m=>obs.push({t:"exr",p:tri,v:num(m[1]),i,label:"raggio ex-inscritto R"+k}));
+    }
+    grab(/(?:^|[\n;])\s*R\s*=\s*([+-]?\d+(?:[.,]\d+)?)/,m=>obs.push({t:"R",p:tri,v:num(m[1]),label:"raggio circoscritto R"}));
+    grab(/(?:^|[\n;])\s*r\s*=\s*([+-]?\d+(?:[.,]\d+)?)/,m=>obs.push({t:"r",p:tri,v:num(m[1]),label:"raggio inscritto r"}));
+  }
+  for(const m of text.matchAll(/\b([A-Z])([A-Z])\s*([+\-\/])\s*([A-Z])([A-Z])\s*=\s*([+-]?\d+(?:[.,]\d+)?)/g)){
+    add(m[1],m[2],m[4],m[5]);obs.push({t:"rel",p:[m[1],m[2],m[4],m[5]],op:m[3],v:num(m[6]),label:`${m[1]}${m[2]}${m[3]}${m[4]}${m[5]}`});}
+  const traceAll=$("trace").value+"\n"+source;
+  for(const m of traceAll.matchAll(/\b([A-Z]{2})\s*(?:\/\/|parallelo\s+a|parallela\s+a|∥)\s*([A-Z]{2})\b/g)){
+    add(...m[1],...m[2]);obs.push({t:"par",p:[...m[1],...m[2]],v:0,label:`${m[1]} parallelo a ${m[2]}`});}
+  if(/trapezio/i.test(traceAll)&&decl.length===4&&!obs.some(o=>o.t==="par")){
+    // Basi del trapezio: prima e terza coppia di vertici consecutivi (dichiarato nello svolgimento)
+    add(...decl);obs.push({t:"par",p:[decl[0],decl[1],decl[2],decl[3]],v:0,label:`${decl[0]}${decl[1]} parallelo a ${decl[2]}${decl[3]} (basi del trapezio)`});}
+  for(const m of (traceAll+"\n"+source).matchAll(/\b([A-Z]{2})\s*(?:=|uguale\s+a|congruente\s+a)\s*([A-Z]{2})\b(?!\s*[\d=])/g)){
+    add(...m[1],...m[2]);obs.push({t:"rel",p:[...m[1],...m[2]],op:"=",v:0,label:`${m[1]} = ${m[2]}`});}
   const warn=skipped.length?` Angoli non usati perché non è chiaro tra quali lati stanno: ${skipped.join(", ")} (scrivili con tre lettere, es. EAB=45 gon).`:"";
   if(names.length<2||!obs.length)throw new Error("Dati insufficienti per costruire la figura."+warn);
   const fixed=names.filter(n=>known[n]&&"X"in known[n]&&"Y"in known[n]);
@@ -1296,15 +1731,26 @@ function solveNetwork(source){
   const axis=fixed.length<2&&!obs.some(o=>o.t==="az")?order[1]:null;
   const free=[];for(const n of order)if(!base[n]){free.push([n,0]);if(n!==axis)free.push([n,1])}
   const c0=base[order[0]]||[0,0];
-  const size=Math.max(1,...obs.filter(o=>o.t==="d").map(o=>o.v),...obs.filter(o=>o.t==="s").map(o=>Math.sqrt(o.v)),...fixed.map(n=>dist(base[n],c0)));
+  const size=Math.max(1,...obs.filter(o=>["d","p","h","med","R","r","exr"].includes(o.t)).map(o=>o.v),...obs.filter(o=>o.t==="s").map(o=>Math.sqrt(o.v)),...fixed.map(n=>dist(base[n],c0)));
   const build=x=>{const P={};for(const n of order)P[n]=base[n]?base[n].slice():[c0[0],c0[1]];free.forEach(([n,k],i)=>P[n][k]=x[i]);return P};
   const wrap=d=>((d+540)%360)-180;
   const value=(o,P)=>{const [a,b,c]=o.p.map(n=>P[n]);
     if(o.t==="d")return dist(a,b);
     if(o.t==="az")return (Math.atan2(b[0]-a[0],b[1]-a[1])/D+360)%360;
     if(o.t==="a"){const ux=a[0]-b[0],uy=a[1]-b[1],vx=c[0]-b[0],vy=c[1]-b[1];return Math.atan2(Math.abs(ux*vy-uy*vx),ux*vx+uy*vy)/D}
+    if(o.t==="rel"){const d1=dist(P[o.p[0]],P[o.p[1]]),d2=dist(P[o.p[2]],P[o.p[3]]);
+      return o.op==="+"?d1+d2:o.op==="-"?d1-d2:o.op==="/"?d1/Math.max(d2,1e-12):d1-d2}
+    if(o.t==="par"){const u=[P[o.p[1]][0]-P[o.p[0]][0],P[o.p[1]][1]-P[o.p[0]][1]],w=[P[o.p[3]][0]-P[o.p[2]][0],P[o.p[3]][1]-P[o.p[2]][1]];
+      return (u[0]*w[1]-u[1]*w[0])/Math.max(1e-12,Math.hypot(...u)*Math.hypot(...w))*100}
+    if(["p","h","med","R","r","exr"].includes(o.t)){
+      const [A,B,C]=o.p.map(n=>P[n]),a=dist(B,C),b=dist(A,C),c=dist(A,B),sp=(a+b+c)/2;
+      const ar=Math.abs((B[0]-A[0])*(C[1]-A[1])-(C[0]-A[0])*(B[1]-A[1]))/2,side=[a,b,c][o.i||0];
+      if(o.t==="p")return sp; if(o.t==="h")return 2*ar/Math.max(side,1e-12);
+      if(o.t==="med"){const [x,y,z]=[[b,c,a],[a,c,b],[a,b,c]][o.i||0];return 0.5*Math.sqrt(Math.max(0,2*x*x+2*y*y-z*z))}
+      if(o.t==="R")return a*b*c/Math.max(4*ar,1e-12); if(o.t==="r")return ar/Math.max(sp,1e-12);
+      return ar/Math.max(sp-side,1e-12)}
     let s=0;o.p.forEach((n,i)=>{const p=P[n],q=P[o.p[(i+1)%o.p.length]];s+=(p[0]-c0[0])*(q[1]-c0[1])-(q[0]-c0[0])*(p[1]-c0[1])});return Math.abs(s)/2};
-  const tol=o=>o.t==="d"?.02:o.t==="s"?Math.max(1,o.v*.001):.01;
+  const tol=o=>o.t==="d"||o.t==="p"||o.t==="h"||o.t==="med"||o.t==="R"||o.t==="r"||o.t==="exr"?.02:o.t==="s"?Math.max(1,o.v*.001):o.t==="par"?.01:.01;
   const res=x=>{const P=build(x);return obs.map(o=>{const d=value(o,P)-o.v;return (o.t==="a"||o.t==="az"?wrap(d):d)/tol(o)})};
   const cost=r=>r.reduce((s,v)=>s+v*v,0);
   const jac=(x,r)=>{const h=size*1e-7,cols=x.map((v,j)=>{const y=x.slice();y[j]+=h;return res(y).map((w,i)=>(w-r[i])/h)});return r.map((_,i)=>cols.map(c=>c[i]))};
@@ -1345,6 +1791,27 @@ function solveNetwork(source){
   const sides=pairs.map(([a,b])=>`${a}${b} = ${fmt(dist(P[a],P[b]))} m`);
   const S=loop.length>2?value({t:"s",p:loop},P):null;
   const results=[...describe(P),...sides,...(S===null?[]:[`Area ${loop.join("")} = ${fmt(S)} m²`])];
+  if(loop.length>2){
+    let per=0;loop.forEach((n,i)=>{const q=loop[(i+1)%loop.length];per+=dist(P[n],P[q]);
+      const az=(Math.atan2(P[q][0]-P[n][0],P[q][1]-P[n][1])/D+360)%360;
+      results.push(`Azimut (${n}${q}) = ${dms(az)}`,`ΔX ${n}${q} = ${fmt(P[q][0]-P[n][0])} m`,`ΔY ${n}${q} = ${fmt(P[q][1]-P[n][1])} m`)});
+    results.push(`Perimetro = ${fmt(per)} m`);
+    loop.forEach((n,i)=>{const a=P[loop[(i+loop.length-1)%loop.length]],b=P[n],c=P[loop[(i+1)%loop.length]];
+      const u=[a[0]-b[0],a[1]-b[1]],w=[c[0]-b[0],c[1]-b[1]];
+      results.push(`Angolo in ${n} = ${dms(Math.atan2(Math.abs(u[0]*w[1]-u[1]*w[0]),u[0]*w[0]+u[1]*w[1])/D)}`)});
+    if(loop.length===3){const [A,B,C]=loop.map(n=>P[n]),a=dist(B,C),b=dist(A,C),c=dist(A,B),sp=(a+b+c)/2;
+      const ar=Math.abs((B[0]-A[0])*(C[1]-A[1])-(C[0]-A[0])*(B[1]-A[1]))/2;
+      const G=[(A[0]+B[0]+C[0])/3,(A[1]+B[1]+C[1])/3];
+      const I=[(a*A[0]+b*B[0]+c*C[0])/(a+b+c),(a*A[1]+b*B[1]+c*C[1])/(a+b+c)];
+      const dd=2*(A[0]*(B[1]-C[1])+B[0]*(C[1]-A[1])+C[0]*(A[1]-B[1]));
+      const O=[((A[0]**2+A[1]**2)*(B[1]-C[1])+(B[0]**2+B[1]**2)*(C[1]-A[1])+(C[0]**2+C[1]**2)*(A[1]-B[1]))/dd,
+               ((A[0]**2+A[1]**2)*(C[0]-B[0])+(B[0]**2+B[1]**2)*(A[0]-C[0])+(C[0]**2+C[1]**2)*(B[0]-A[0]))/dd];
+      const H=[A[0]+B[0]+C[0]-2*O[0],A[1]+B[1]+C[1]-2*O[1]];
+      results.push(`R (raggio circoscritto) = ${fmt(a*b*c/(4*ar))} m`,`r (raggio inscritto) = ${fmt(ar/sp)} m`,
+        `Baricentro G = (${fmt(G[0])}; ${fmt(G[1])}) m`,`Incentro I = (${fmt(I[0])}; ${fmt(I[1])}) m`,
+        `Circocentro O = (${fmt(O[0])}; ${fmt(O[1])}) m`,`Ortocentro H = (${fmt(H[0])}; ${fmt(H[1])}) m`,
+        `ha (altezza da ${loop[0]}) = ${fmt(2*ar/a)} m`,`hb (altezza da ${loop[1]}) = ${fmt(2*ar/b)} m`,`hc (altezza da ${loop[2]}) = ${fmt(2*ar/c)} m`)}
+  }
   const steps=[`PASSAGGIO — sistema di riferimento\n${fixed.length?"Punti con coordinate note: "+fixed.join(", "):"Nessuna coordinata data: pongo "+origin+" nell'origine"}${axis?`; la direzione ${order[0]}${axis} è assunta come asse X`:""}.`,
     `PASSAGGIO — calcolo simultaneo dei punti\nMetodo: minimi quadrati su tutti i dati (calcolo numerico, non una sequenza di formule da quaderno).\nDati usati: ${obs.map(o=>o.label+" = "+(o.t==="a"||o.t==="az"?dms(o.v):fmt(o.v))).join("; ")}`,
     `PASSAGGIO — verifica dei dati\n${obs.map(o=>{const d=value(o,P)-o.v;return `${o.label}: scarto ${fmt(Math.abs(o.t==="a"||o.t==="az"?wrap(d):d))}${o.t==="d"?" m":o.t==="s"?" m²":"°"}`}).join("\n")}`,
@@ -1414,7 +1881,7 @@ function assignGreek(source){
     if(row)return l.replace(new RegExp("(?<=[\\s:,])([αβγ])(?=[1-9]?\\s*=)","g"),g=>row[1]["αβγ".indexOf(g)]);
     if(!isG(l))return l;
     const k=l.trim().match(new RegExp("^["+GR+"][1-9]?"))[0];
-    const v=explicit[k]||(k.length===1&&"αβγ".includes(k)?tri["αβγ".indexOf(k)]:undefined);
+    const v=explicit[k]||(k.length===1&&"αβγδ".includes(k)&&decl.length>=3?decl["αβγδ".indexOf(k)]:k.length===1&&"αβγ".includes(k)?tri["αβγ".indexOf(k)]:undefined);
     if(!v||(decl.length&&!decl.includes(v)&&!extraPoints().includes(v))){left.push(l.trim());return ""}
     used[k]=v;return l.replace(k,v);
   }).filter(Boolean);
@@ -1445,7 +1912,7 @@ function currentAngleUnit(){
   return u==="gon"?"gon":u==="rad"?"rad":"deg";
 }
 function angleEntries(source,fallbackUnit){
-  const t=greekAngles(String(source||""));
+  const t=normalizeBook(greekAngles(String(source||"")));
   const inferred=angleUnitCode(detectAngleUnit(t),fallbackUnit||currentAngleUnit());
   const out=[],seen=new Set();
   const number="([+-]?\\d+(?:[.,]\\d+)?)";
@@ -1500,8 +1967,9 @@ function validateExtractedData(rows){
   const numeric="[+-]?\\d+(?:[.,]\\d+)?";
   const dmsSuffix=`(?:\\s*°\\s*(?:\\d+(?:[.,]\\d+)?\\s*['′]?(?:\\s*\\d+(?:[.,]\\d+)?\\s*["″]?)?)?)?`;
   const unit="(?:\\s*(?:m|km|cm|mm|gon|grad(?:i)?|centesimali|rad|radianti|°|º|m²))?";
-  const numericRow=new RegExp("^(?:(?:X|Y)[A-Z]|[A-Z]{1,3}|[A-Z][1-9]|[α-ω][1-9]?)\\s*=\\s*"+numeric+dmsSuffix+unit+"$","i");
-  const pointRow=new RegExp("^[A-Z][A-Z0-9_]*\\s*=\\s*\\(\\s*"+numeric+"\\s*[,;]\\s*"+numeric+"\\s*\\)$","i");
+  const numericRow=new RegExp("^(?:(?:X|Y)[A-Z0-9]|[A-Z]{1,3}|[A-Z][1-9]|[α-ω][1-9]?|Az[A-Z]{2}|Az|d|S|p|ha|hb|hc|ma|mb|mc|R|r|Ra|Rb|Rc|K|Do|Di|Q|quota)\\s*=\\s*"+numeric+dmsSuffix+unit+"$","i");
+  const relRow=new RegExp("^[A-Z]{2}\\s*[+\\-/]\\s*[A-Z]{2}\\s*=\\s*"+numeric+"\\s*(?:m)?$","i");
+  const pointRow=new RegExp("^(?:[A-Z][A-Z0-9_]*|[0-9]+)\\s*=\\s*\\(\\s*"+numeric+"\\s*[,;]\\s*"+numeric+"\\s*\\)$","i");
   const baseRow=new RegExp("^BASE\\s+[A-Z]{2}\\s*=\\s*"+numeric+"\\s*m?$","i");
   const angleValue=numeric+"(?:\\s*(?:°\\s*(?:\\d+(?:[.,]\\d+)?\\s*['′]?(?:\\s*\\d+(?:[.,]\\d+)?\\s*[\"″]?)?)?|º|gon|grad(?:i)?|centesimali|rad|radianti))?";
   const triangleRow=new RegExp("^TRIANGOLO\\s+[A-Z]{3}\\s*:\\s*[A-Zα-ω][1-9]?\\s*=\\s*"+angleValue+"(?:\\s*[,;]?\\s+[A-Zα-ω][1-9]?\\s*=\\s*"+angleValue+")*$","i");
@@ -1509,12 +1977,12 @@ function validateExtractedData(rows){
   for(const raw of rows){
     const row=String(raw||"").trim();if(!row)continue;
     const clean=row.replace(/^DATI\s*:\s*/i,"").trim();
-    const valid=numericRow.test(clean)||pointRow.test(clean)||baseRow.test(clean)||commands.test(clean)||triangleRow.test(clean);
+    const valid=numericRow.test(clean)||relRow.test(clean)||pointRow.test(clean)||baseRow.test(clean)||commands.test(clean)||triangleRow.test(clean);
     (valid?accepted:rejected).push(clean);
   }
   return {accepted:[...new Set(accepted)],rejected};
 }
-function normalizeOcr(t){t=greekAngles(t);
+function normalizeOcr(t){t=normalizeBook(greekAngles(t));
   return t
     .replace(/[−–—]/g,"-").replace(/[“”]/g,'"').replace(/[‘’]/g,"'")
     .replace(/\b([XY])\s*[,._]?\s*[4aA]\b/g,"$1A")
@@ -1552,6 +2020,11 @@ function extractUnknowns(){
     if(/perimetro/.test(low)&&!/perimetro\s*(?:=|:)\s*[+-]?\d/i.test(t))list.push("perimetro");
     for(const m of t.matchAll(/(?:calcola|calcolare|determina|determinare|ricava|ricavare|trova|trovare)[^\n.]{0,60}\bdistanza\s+([A-Z]{2})\b/gi))list.push("distanza "+m[1]);
     if(/elementi mancanti|lati mancanti/.test(low))list.push("elementi mancanti del triangolo");
+    for(const m of t.matchAll(/(?:calcola|calcolare|determina|determinare|ricava|ricavare|trova|trovare|risolvi|risolvere)[^\n.]{0,90}/gi)){
+      const seg=m[0].toLowerCase();
+      for(const [rx,name] of [[/raggi|raggio/,"raggi R e r"],[/altezz/,"altezze"],[/median/,"mediane"],[/bisettric/,"bisettrici"],[/azimut/,"azimut"],[/angoli interni/,"angoli interni"],[/quota/,"quota"],[/distanza\s+([a-z]{2})\b/,"distanza"],[/lato\s+([a-z]{2})\b/,"lato"],[/diagonal/,"diagonali"],[/perimetro/,"perimetro"],[/area|superficie/,"area"],[/coordinate/,"coordinate"],[/semiperimetro/,"semiperimetro"],[/pendenza/,"pendenza"]])
+        if(rx.test(seg)&&!list.includes(name))list.push(name);
+    }
     if(/angoli compensati|compensazione/.test(low))list.push("angoli compensati");
   }
   list=list.map(normalizeUnknownItem).filter(Boolean);
@@ -1575,6 +2048,7 @@ function extractData(){
     if(mm&&!pts[mm[1]])pts[mm[1]]=[mm[2],mm[3]];
   }
   for(const mm of t.matchAll(/(?<![A-Za-z])([A-Z])\s+([+-]\d+(?:[.,]\d+)?)\s+([+-]\d+(?:[.,]\d+)?)/g))if(!pts[mm[1]])pts[mm[1]]=[mm[2],mm[3]];
+  for(const m of t.matchAll(/(?<![A-Za-z0-9])([A-Z][1-9]|[0-9]+)\s*(?:=|:)?\s*\(\s*([+-]?\d+(?:[.,]\d+)?)\s*[,; ]\s*([+-]?\d+(?:[.,]\d+)?)\s*\)/g))if(!pts[m[1]])pts[m[1]]=[m[2],m[3]];
   const decl=declaredVertices(raw),names=orderBy(Object.keys(pts),decl);
   const tg=t.replace(/^(\s*TRIANGOLO\s+[A-Z]{3}.*)$/gm,l=>assignGreek(l).source),tri=readTriangles(tg),fallback=tri.tris.length?tri.unit:currentAngleUnit(),angles=angleEntries(tg,fallback);
   const angleRows=angles.map(formatAngleEntry);
@@ -1604,27 +2078,75 @@ function extractData(){
     const [n1,n2]=names;
     rows.push(`X${n1}=${pts[n1][0]}`,`Y${n1}=${pts[n1][1]}`,`X${n2}=${pts[n2][0]}`,`Y${n2}=${pts[n2][1]}`,...angleRows);
   }else if(names.length>=2){
+    const open=/spezzata\s+aperta|poligonale\s+aperta|spezzata/i.test(t)&&!/spezzata\s+chiusa|poligonale\s+chiusa/i.test(t);
     rows=names.map(n=>`${n}=(${pts[n][0]},${pts[n][1]})`);
-    for(let i=0;i<names.length;i++){
+    const last=open?names.length-1:names.length;
+    for(let i=0;i<last;i++){
       const a=names[i],b=names[(i+1)%names.length];
       if(names.length>2||i===0)rows.push(`${a}${b}=segment(${a},${b})`);
     }
-    rows.push(...diagonalRows(names,raw));
-    if(names.length>=3&&/\b(area|superficie)\b/i.test(t))rows.push(`S=area(${names.join(",")})`);
+    if(!open){
+      rows.push(...diagonalRows(names,raw));
+      if(names.length>=3&&/\b(area|superficie)\b/i.test(t))rows.push(`S=area(${names.join(",")})`);
+    }
     rows.push(...angleRows);
   }else{
     // Lati e angoli anche quando non compaiono coordinate o il nome triangolazione.
-    const sideRx=/(?:\b(?:distanza|lato)\s+)?\b([A-Z]{2})\s*(?:=|:|di\b|misura\b|vale\b|lungo\b)\s*([+-]?\d+(?:[.,]\d+)?)\s*(m|cm|mm|km)?\b(?!\s*(?:gon|grad|rad|°))/gi;
+    const sideRx=/(?:\b(?:distanza|lato)\s+)?\b([A-Z]{2})\s*(?:=|:|di\b|misura\b|vale\b|lungo\b)\s*([+-]?\d+(?:[.,]\d+)?)\s*(m|cm|mm|km|metri|metro)?\b(?!\s*(?:gon|grad|rad|°))/gi;
     const seenSides=new Set();
-    while((m=sideRx.exec(t))){const key=m[1].toUpperCase();if(!seenSides.has(key)){rows.push(`${key}=${m[2]}${m[3]?" "+m[3]:""}`);seenSides.add(key)}}
+    while((m=sideRx.exec(t))){const key=m[1].toUpperCase();if(/^(HA|HB|HC|MA|MB|MC|RA|RB|RC)$/.test(key))continue;if(!seenSides.has(key)){rows.push(`${key}=${m[2]}${m[3]?" "+m[3]:""}`);seenSides.add(key)}}
     const azm=t.match(/azimut\s*(?:\([A-Z]{2}\))?\s*(?:=|:|di)?\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|gradi|grad|rad|°)?/i);if(azm)rows.push("Az="+azm[1]+" "+(azm[2]||"gon"));
-    for(const mm2 of t.matchAll(/(?<![A-Za-z])([abc])\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m\b/g)){const v=decl.length===3?decl:["A","B","C"],k={a:v[1]+v[2],b:v[0]+v[2],c:v[0]+v[1]}[mm2[1]];if(!rows.some(r=>r.startsWith(k+"=")))rows.push(k+"="+mm2[2]+" m")}
+    for(const m of t.matchAll(/Az([A-Z]{2})\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|grad|rad|°)?/g))rows.push(`Az${m[1]}=${m[2]} ${m[3]||"gon"}`);
+    // Dati non standard: area, semiperimetro, altezze, mediane, raggi, K stadia
+    const special=[[/(?:^|[\n;,.])\s*(?:S|area|superficie)\s*(?:=|:|di|vale|misura)\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:m²|m2|mq)?/i,"S"],
+      [/semiperimetro\s*(?:p\s*)?(?:=|:|di|vale|misura)\s*([+-]?\d+(?:[.,]\d+)?)/i,"p"],
+      [/(?:^|[\n;,.])\s*p\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m\b/,"p"],
+      [/\bK\s*=\s*([+-]?\d+(?:[.,]\d+)?)/,"K"],
+      [/\bR\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m\b/,"R"],[/\br\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m\b/,"r"]];
+    for(const [rx,k] of special){const mm=t.match(rx);if(mm&&!rows.some(r=>r.startsWith(k+"=")))rows.push(k+"="+mm[1])}
+    for(const m of t.matchAll(/\b(h[abc]|m[abc]|R[abc])\s*=\s*([+-]?\d+(?:[.,]\d+)?)/g))if(!rows.some(r=>r.startsWith(m[1]+"=")))rows.push(m[1]+"="+m[2]);
+    for(const m of t.matchAll(/\b([A-Z]{2})\s*([+\-\/])\s*([A-Z]{2})\s*=\s*([+-]?\d+(?:[.,]\d+)?)/g))rows.push(`${m[1]}${m[2]}${m[3]}=${m[4]}`);
+    {const v=decl.length===3?decl:["A","B","C"],mp={a:v[1]+v[2],b:v[0]+v[2],c:v[0]+v[1]};
+     for(const m of t.matchAll(/\b([abc])\s*([+\-\/])\s*([abc])\s*=\s*([+-]?\d+(?:[.,]\d+)?)/g))rows.push(`${mp[m[1]]}${m[2]}${mp[m[3]]}=${m[4]}`);
+     for(const m of t.matchAll(/somma delle basi\s+([A-Z]{2})\s+e\s+([A-Z]{2})\s+(?:è|e)\s+([+-]?\d+(?:[.,]\d+)?)/gi))rows.push(`${m[1]}+${m[2]}=${m[3]}`);}
+    // Deduzioni: retto in X, isoscele (lati uguali dichiarati), equilatero
+    const unitOut=detectAngleUnit(t);
+    const ipo=t.match(/ipotenusa\s+(?:misura|di|vale|=|:)?\s*([+-]?\d+(?:[.,]\d+)?)\s*m/);
+    if(ipo&&decl.length===3){const m2=t.match(/retto\s+in\s+([A-Z])/i);const v=m2?m2[1]:"C";
+      const others=decl.filter(x=>x!==v);rows.push(others.join("")+"="+ipo[1]+" m")}
+    for(const m of t.matchAll(/retto\s+(?:in|nel vertice|al vertice)\s+([A-Z])\b/gi))
+      if(!angleRows.some(r=>r.startsWith(m[1]+"=")))rows.push(m[1]+"="+(unitOut==="gon"?"100 gon":"90°"));
+    if(/triangolo\s+rettangolo/i.test(t)&&decl.length===3&&!/retto\s+in/i.test(t)&&!angleRows.some(r=>r.startsWith(decl[2]+"=")))
+      rows.push(decl[2]+"="+(unitOut==="gon"?"100 gon":"90°"));
+    if(/isoscele/i.test(t)&&decl.length===3){
+      const base=(t.match(/base\s+([A-Z]{2})/i)||[])[1];
+      const apex=base?decl.find(x=>!base.includes(x)):decl[0];
+      const others=decl.filter(x=>x!==apex);
+      if(apex&&others.length===2){const s1=apex+others[0],s2=apex+others[1];
+        const r1=rows.find(r=>r.startsWith(s1+"=")||r.startsWith(others[0]+apex+"="));
+        const r2=rows.find(r=>r.startsWith(s2+"=")||r.startsWith(others[1]+apex+"="));
+        if(r1&&!r2)rows.push(s2+"="+r1.split("=")[1]);
+        if(r2&&!r1)rows.push(s1+"="+r2.split("=")[1]);
+        if(!r1&&!r2)rows.push(s1+"="+s2);}}
+    if(/equilatero/i.test(t)&&decl.length===3){
+      for(const v of decl)if(!angleRows.some(r=>r.startsWith(v+"=")))rows.push(v+"=60°");}
+    if(/triangolo\s+rettangolo/i.test(t)&&decl.length===3&&!/retto\s+in/i.test(t)){
+      const m=t.match(/ipotenusa\s+(?:è\s+)?([A-Z]{2})/i);
+      if(m){const v=decl.find(x=>!m[1].includes(x));if(v&&!angleRows.some(r=>r.startsWith(v+"=")))rows.push(v+"="+(unitOut==="gon"?"100 gon":"90°"))}
+    }
+    for(const m of t.matchAll(/\b([A-Z]{2})\s*(?:=|uguale\s+a|congruente\s+a)\s*([A-Z]{2})\b(?![\d])/g)){
+      const a=rows.find(r=>r.startsWith(m[1]+"=")),b=rows.find(r=>r.startsWith(m[2]+"="));
+      if(a&&!b)rows.push(m[2]+"="+a.split("=")[1]); if(b&&!a)rows.push(m[1]+"="+b.split("=")[1]);
+    }
+    for(const mm2 of t.matchAll(/(?<![A-Za-z])([abc])\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m\b/g)){if(/[+\-\/]\s*$/.test(t.slice(Math.max(0,mm2.index-4),mm2.index)))continue;const v=decl.length===3?decl:["A","B","C"],k={a:v[1]+v[2],b:v[0]+v[2],c:v[0]+v[1]}[mm2[1]];if(!rows.some(r=>r.startsWith(k+"=")))rows.push(k+"="+mm2[2]+" m")}
     rows.push(...angleRows);
     // Coordinate isolate: conservarle anche se manca una coppia completa.
     for(const [n,c] of Object.entries(coords)){if(c.X!==undefined)rows.push(`X${n}=${c.X}`);if(c.Y!==undefined)rows.push(`Y${n}=${c.Y}`)}
   }
+  const du=detectAngleUnit(t); if(du)$("unit").value=du==="deg"?"dms":du;
   const validated=validateExtractedData(rows);
   const problems=vertexProblems(validated.accepted.join("\n"),raw);
+  for(const c of dataConflicts(t))if(!problems.includes(c))problems.push(c);
   $("data").value=[...validated.accepted,...problems.map(p=>"DA CORREGGERE: "+p.replace(/;/g,","))].join("\n");
   notes.push(...problems.map(p=>"DA CORREGGERE: "+p));
   const expected=angleCandidateCount(t),got=angles.length;
@@ -1757,6 +2279,7 @@ Regole obbligatorie:
 - Pedici attaccati alla lettera: B2, C3, α1. Mai B=2, mai B=1=35,35.
 - Lettere greche sempre col simbolo α β γ δ ε θ φ ω, mai a parole, mai trasformate in vertici: γ resta γ, diventa angolo in C solo se l'esercizio lo dice.
 - Se l'unità è detta una volta sola ("angoli in gon"), scrivila dopo ogni angolo.
+- Notazione del libro: 83c,60 (c in apice) significa 83,60 gon: scrivi sempre "83,60 gon" con tutti i decimali, mai 83°. Azimut scritto (AB)=157c,1380 va reso "AzAB=157,1380 gon". Catene tipo AB = a = 210,39 m vanno rese "AB=210,39 m" tenendo il nome esplicito. K=100 è la costante stadimetrica, non un vertice.
 - incognite: solo ciò che la richiesta finale chiede di calcolare, senza valori. Parole come area/superficie/calcola non sono dati.
 - Non risolvere, non inventare numeri: se un valore è illeggibile o ambiguo, mettilo in avvisi invece di indovinare.
 - Virgole decimali come nella foto, segni + e - conservati, niente LaTeX.`;
