@@ -921,6 +921,29 @@ function draw(){
         const lx=mx+nx*26,ly=my+ny*26,label=`${fmt(V[s2],2)} m`;
         html+=`<rect x="${lx-42}" y="${ly-13}" width="84" height="24" rx="7" fill="${dark?"#0f172a":"#ffffff"}" fill-opacity=".92" stroke="${grid}"/><text x="${lx}" y="${ly+5}" text-anchor="middle" font-weight="700" fill="${ink}">${label}</text>`});
     }
+    // Angoli e misure per tutte le altre figure (poligoni, triangolazioni, intersezioni, solutore generale, Gemini)
+    if(!c.tri&&progress>.45&&pts.length>1){
+      const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),size=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))||1;
+      const {segs,loops,named}=figureGeometry(c,pts,size),mean=a=>a.reduce((x,y)=>x+y,0)/a.length,cx=mean(pts.map(X)),cy=mean(pts.map(Y));
+      const tag=(x,y,t,color)=>{const w=t.length*7+10;html+=`<rect x="${x-w/2}" y="${y-10}" width="${w}" height="20" rx="6" fill="${dark?"#0f172a":"#ffffff"}" fill-opacity=".9" stroke="${grid}"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="12" font-weight="700" fill="${color}">${esc(t)}</text>`};
+      for(const [a,b] of segs){
+        const dx=X(b)-X(a),dy=Y(b)-Y(a),len=Math.hypot(dx,dy);if(len<1||!named(a)||!named(b))continue;
+        const mx=(X(a)+X(b))/2,my=(Y(a)+Y(b))/2;let nx=-dy/len,ny=dx/len;
+        if((mx-cx)*nx+(my-cy)*ny<0){nx=-nx;ny=-ny}
+        tag(mx+nx*16,my+ny*16,`${fmt(dist(a,b),2)} m`,ink);
+      }
+      for(const v of loops){
+        const ccw=v.reduce((t,p,i)=>{const q=v[(i+1)%v.length];return t+(p[0]-v[0][0])*(q[1]-v[0][1])-(q[0]-v[0][0])*(p[1]-v[0][1])},0)>0;
+        v.forEach((p,i)=>{
+          const prev=v[(i+v.length-1)%v.length],next=v[(i+1)%v.length],dir=q=>Math.atan2(q[1]-p[1],q[0]-p[0]);
+          const from=dir(ccw?next:prev),ang=((dir(ccw?prev:next)-from)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
+          const r=Math.min(26,.3*dist(p,prev)*scale,.3*dist(p,next)*scale);if(r<4||ang<1e-6)return;
+          const at=(t,d)=>[X(p)+d*Math.cos(t),Y(p)-d*Math.sin(t)],s0=at(from,r),s1=at(from+ang,r),m=at(from+ang/2,r+30);
+          html+=`<path d="M ${s0} A ${r} ${r} 0 ${ang>Math.PI?1:0} 0 ${s1}" fill="none" stroke="#c2410c" stroke-width="2"/>`;
+          tag(m[0],m[1],dms(ang*180/Math.PI),"#c2410c");
+        });
+      }
+    }
     for(const [name,p] of Object.entries(c.points)){
       if(!visible.has(name))continue;
       if(derived.has(name)||highlight===name)
@@ -1806,58 +1829,180 @@ $("png").onclick=()=>{
     c.toBlob(b=>downloadBlob(b,"TopoSolver_disegno_tabella.png"))};
   img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(xml);
 };
-function excelFormula(expr){
-  let e=String(expr).replace(/\s+/g,"").replace(/,/g,".").replace(/·/g,"*").replace(/²/g,"^2").replace(/−/g,"-");
-  e=e.replace(/√\(([^()]*)\)/g,"SQRT($1)").replace(/√([\d.]+)/g,"SQRT($1)");
-  e=e.replace(/\b(sen|sin|cos|tg|tan)\(([^()]*)\)/g,(m,f,a)=>({sen:"SIN",sin:"SIN",cos:"COS",tg:"TAN",tan:"TAN"}[f])+"(RADIANS("+a+"))");
-  e=e.replace(/(\d)°/g,"$1");
-  return /^[0-9.+\-*/^()A-Z]+$/.test(e)&&/\d/.test(e)?"="+e:null;
+// Excel: solo tabelle di calcolo, con formule vere
+function xlsxBlob(rows){
+  const col=i=>"ABCD"[i],x=s=>esc(s).replace(/&#39;/g,"'");
+  const data=rows.map((r,i)=>`<row r="${i+1}">`+r.map((c,j)=>{if(!c)return"";const at=`r="${col(j)}${i+1}" s="${c.s||0}"`;
+    if(c.f)return`<c ${at}><f>${x(c.f)}</f><v>${c.v}</v></c>`;
+    return typeof c.v==="number"?`<c ${at}><v>${c.v}</v></c>`:`<c ${at} t="inlineStr"><is><t>${x(c.v)}</t></is></c>`}).join("")+"</row>").join("");
+  const ns="http://schemas.openxmlformats.org/",ml=ns+"spreadsheetml/2006/main",rel=ns+"officeDocument/2006/relationships",ct="application/vnd.openxmlformats-officedocument.spreadsheetml.";
+  const xf=(num,font,fill)=>`<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>`;
+  const fill=c=>`<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/></patternFill></fill>`,font=(extra,c)=>`<font>${extra}<sz val="11"/><color rgb="FF${c}"/><name val="Arial"/></font>`;
+  const files={
+    "[Content_Types].xml":`<Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${ct}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${ct}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${ct}styles+xml"/></Types>`,
+    "_rels/.rels":`<Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="r1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    "xl/workbook.xml":`<workbook xmlns="${ml}" xmlns:r="${rel}"><sheets><sheet name="Calcoli" sheetId="1" r:id="r1"/></sheets><calcPr fullCalcOnLoad="1"/></workbook>`,
+    "xl/_rels/workbook.xml.rels":`<Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="r1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="r2" Type="${rel}/styles" Target="styles.xml"/></Relationships>`,
+    "xl/styles.xml":`<styleSheet xmlns="${ml}"><numFmts count="2"><numFmt numFmtId="164" formatCode="0.0000"/><numFmt numFmtId="165" formatCode="[h]&quot;° &quot;mm&quot;' &quot;ss\\&quot;"/></numFmts><fonts count="4">${font("","000000")}${font("<b/>","FFFFFF")}${font("","1D4ED8")}${font("<b/>","1E3A5F")}</fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill("1E40AF")}${fill("DBEAFE")}</fills><borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="8">${xf(0,0,0)}${xf(0,1,2)}${xf(0,3,3)}${xf(164,0,0)}${xf(164,2,0)}${xf(165,0,0)}${xf(165,2,0)}${xf(0,3,0)}</cellXfs></styleSheet>`,
+    "xl/worksheets/sheet1.xml":`<worksheet xmlns="${ml}"><cols><col min="1" max="1" width="34" customWidth="1"/><col min="2" max="4" width="20" customWidth="1"/></cols><sheetData>${data}</sheetData></worksheet>`};
+  // zip senza compressione
+  const enc=new TextEncoder(),crc=b=>{let c=~0;for(const v of b){c^=v;for(let k=0;k<8;k++)c=c>>>1^(0xEDB88320&-(c&1))}return~c>>>0};
+  const le=(...a)=>{const o=[];for(const [v,n] of a)for(let i=0;i<n;i++)o.push(v>>>8*i&255);return new Uint8Array(o)};
+  const parts=[],dir=[];let off=0;
+  for(const [name,body] of Object.entries(files)){
+    const n=enc.encode(name),b=enc.encode(body),meta=[[20,2],[0,2],[0,2],[0,2],[33,2],[crc(b),4],[b.length,4],[b.length,4],[n.length,2],[0,2]];
+    parts.push(le([0x04034b50,4],...meta),n,b);dir.push(le([0x02014b50,4],[20,2],...meta,[0,2],[0,2],[0,2],[0,4],[off,4]),n);off+=30+n.length+b.length}
+  const size=dir.reduce((a,b)=>a+b.length,0),count=dir.length/2;
+  return new Blob([...parts,...dir,le([0x06054b50,4],[0,4],[count,2],[count,2],[size,4],[off,4],[0,2])],{type:ct.replace(/\.$/,".sheet")});
+}
+function excelRows(){
+  const unit=$("unit").value,dmsU=unit==="dms",unitName={dms:"° ' \"",deg:"gradi",gon:"gon",rad:"rad"}[unit];
+  const toU=d=>dmsU?d/24:unit==="gon"?d/.9:unit==="rad"?d*Math.PI/180:d;
+  const inU=f=>dmsU?`DEGREES(${f})/24`:unit==="gon"?`DEGREES(${f})/0.9`:unit==="rad"?f:`DEGREES(${f})`; // da radianti
+  const rad=r=>dmsU?`RADIANS(${r}*24)`:unit==="gon"?`(${r}*PI()/200)`:unit==="rad"?r:`RADIANS(${r})`;
+  const rows=[],T=(v,s=0)=>({v,s}),num=(v,f,s=3)=>({v,f,s});
+  const add=(...r)=>(rows.push(r),rows.length),head=(...h)=>add(...h.map(t=>T(t,1))),section=t=>{if(rows.length)add();add(T(t,2))};
+  add(T("TopoSolver — tabella dei calcoli",7));
+  if(constructionCase&&/Gemini/.test(constructionCase.summary?.[0]||"")){add(T("Valori ottenuti con Gemini: "+constructionCase.summary[2],7))}
+  const cases=drawingCases(),done=new Set();
+  cases.forEach((c,ci)=>{
+    const tag=cases.length>1?` (soluzione ${ci+1})`:"";
+    if(c.tri&&triangleRows(c,tag))return;
+    const entries=Object.entries(c.points),pts=entries.map(e=>e[1]);
+    const name=p=>entries.find(e=>dist(e[1],p)<1e-6)?.[0],ref={};
+    section("Coordinate"+tag);head("Punto","X (m)","Y (m)");
+    for(const [n,p] of entries){const r=add(T(n),num(p[0],null,4),num(p[1],null,4));ref[n]={x:"B"+r,y:"C"+r};done.add(n)}
+    const size=Math.max(1,...pts.map(p=>dist(p,pts[0]))),{segs,loops}=figureGeometry(c,pts,size),side={};
+    const len=(a,b)=>`SQRT((${ref[b].x}-${ref[a].x})^2+(${ref[b].y}-${ref[a].y})^2)`;
+    const named=segs.map(([a,b])=>[name(a),name(b)]).filter(([a,b])=>a&&b&&a!==b);
+    if(named.length){section("Lati"+tag);head("Lato","Lunghezza (m)");
+      for(const [a,b] of named){if(side[a+b]||side[b+a])continue;const r=add(T(a+b),num(dist(c.points[a],c.points[b]),len(a,b)));side[a+b]="B"+r;done.add(a+b);done.add(b+a)}}
+    for(const loop of loops){
+      const v=loop.map(name);if(v.length<3||v.some(n=>!n))continue;const n=v.length,P=v.map(k=>c.points[k]);
+      const area=P.reduce((s,p,i)=>{const q=P[(i+1)%n];return s+(p[0]-P[0][0])*(q[1]-P[0][1])-(q[0]-P[0][0])*(p[1]-P[0][1])},0)/2;
+      section("Angoli interni "+v.join("")+tag);head("Vertice",`Angolo (${unitName})`);let first=0,last=0;
+      v.forEach((k,i)=>{const a=v[(i+n-1)%n],b=v[(i+1)%n],o=ref[k],p=P[i],q=c.points[a],w=c.points[b];
+        const ux=q[0]-p[0],uy=q[1]-p[1],wx=w[0]-p[0],wy=w[1]-p[1];
+        let ang=Math.acos(Math.max(-1,Math.min(1,(ux*wx+uy*wy)/Math.hypot(ux,uy)/Math.hypot(wx,wy))));
+        const reflex=(wx*uy-wy*ux)*area<0;
+        let f=`ACOS(MAX(-1,MIN(1,((${ref[a].x}-${o.x})*(${ref[b].x}-${o.x})+(${ref[a].y}-${o.y})*(${ref[b].y}-${o.y}))/(${len(k,a)}*${len(k,b)}))))`;
+        if(reflex){ang=2*Math.PI-ang;f=`(2*PI()-${f})`}
+        last=add(T(k),num(toU(ang*180/Math.PI),inU(f),dmsU?5:3));first=first||last});
+      add(T("Somma angoli"),num(toU((n-2)*180),`SUM(B${first}:B${last})`,dmsU?5:3));
+      section("Perimetro e superficie "+v.join("")+tag);head("Grandezza","Valore");
+      add(T("Perimetro (m)"),num(P.reduce((s,p,i)=>s+dist(p,P[(i+1)%n]),0),v.map((k,i)=>len(k,v[(i+1)%n])).join("+")));
+      add(T("Superficie (m²)"),num(Math.abs(area),`ABS(${v.map((k,i)=>{const j=v[(i+1)%n],o=ref[v[0]];return`(${ref[k].x}-${o.x})*(${ref[j].y}-${o.y})-(${ref[j].x}-${o.x})*(${ref[k].y}-${o.y})`}).join("+")})/2`));
+      done.add("Area");done.add("S");done.add("Perimetro");
+    }
+  });
+  // Grandezze non ricavabili dalla figura (quote, volumi, ecc.): riportate come valori
+  if(!cases.some(c=>c.tri)){
+    const rest=[...$("table").querySelectorAll("tr")].map(tr=>[...tr.children].map(td=>td.textContent.trim()))
+      .filter(r=>r.length>=2&&!done.has(r[0].split(" ")[0])&&!/^[XY][A-Z]$/.test(r[0]));
+    if(rest.length){section("Altri risultati");head("Grandezza","Risultato");rest.forEach(r=>add(T(r[0]),T(r[1])))}
+  }
+  return rows;
+  // Triangolo: formule di Carnot, dei seni e somma angoli a partire dai dati
+  function triangleRows(c,tag){
+    let d;try{d=parseNumeric(toInternal(greekAngles($("data").value),c.tri))}catch(e){return false}
+    const V=c.internal,keys=["AB","AC","BC","A","B","C"],isA=k=>k.length===1,opp={BC:"A",AC:"B",AB:"C"};
+    const label=k=>isA(k)?`Angolo in ${c.tri["ABC".indexOf(k)]} (${unitName})`:[...k].map(l=>c.tri["ABC".indexOf(l)]).join("")+" (m)";
+    const val=k=>isA(k)?toU(V[k]):V[k],st=k=>isA(k)&&dmsU?5:3;
+    const known=keys.filter(k=>k in d&&Math.abs(d[k]-V[k])<=1e-6*Math.max(1,V[k]));
+    if(!known.length)return false;
+    const start=rows.length,ref={};
+    section("Dati"+tag);head("Grandezza","Valore");
+    for(const k of known)ref[k]="B"+add(T(label(k)),num(val(k),null,isA(k)&&dmsU?6:4));
+    section("Calcoli"+tag);head("Grandezza","Valore");
+    const put=(k,f)=>{ref[k]="B"+add(T(label(k)),num(val(k),isA(k)?inU(f):f,st(k)))};
+    const sides=Object.keys(opp),has=k=>k in ref,R=k=>rad(ref[k]);
+    for(let pass=0;pass<8;pass++)for(const k of keys){
+      if(has(k))continue;
+      if(isA(k)){
+        const o=["A","B","C"].filter(a=>a!==k),s=sides.find(s=>opp[s]===k),[p,q]=sides.filter(x=>x!==s),pair=sides.find(x=>x!==s&&has(x)&&has(opp[x]));
+        if(o.every(has))put(k,`PI()-${R(o[0])}-${R(o[1])}`);
+        else if(sides.every(has))put(k,`ACOS((${ref[p]}^2+${ref[q]}^2-${ref[s]}^2)/(2*${ref[p]}*${ref[q]}))`);
+        else if(has(s)&&pair){const f=`ASIN(MIN(1,${ref[s]}*SIN(${R(opp[pair])})/${ref[pair]}))`;put(k,V[k]>90?`PI()-${f}`:f)}
+      }else{
+        const [p,q]=sides.filter(x=>x!==k),pair=sides.find(x=>x!==k&&has(x)&&has(opp[x]));
+        if(has(p)&&has(q)&&has(opp[k]))put(k,`SQRT(${ref[p]}^2+${ref[q]}^2-2*${ref[p]}*${ref[q]}*COS(${R(opp[k])}))`);
+        else if(has(opp[k])&&pair)put(k,`${ref[pair]}*SIN(${R(opp[k])})/SIN(${R(opp[pair])})`);
+      }
+    }
+    if(!keys.every(has)){rows.length=start;return false}
+    add(T("Perimetro (m)"),num(V.AB+V.AC+V.BC,`${ref.AB}+${ref.AC}+${ref.BC}`));
+    add(T("Superficie (m²)"),num(V.AB*V.AC*sin(V.A)/2,`${ref.AB}*${ref.AC}*SIN(${R("A")})/2`));
+    return true;
+  }
 }
 $("excel").onclick=()=>{
-  const rows=[...$("table").querySelectorAll("tr")].map(tr=>[...tr.children].map(td=>td.textContent.trim())).filter(r=>r.length>=2);
-  const cell=(v,style,type)=>`<Cell ss:StyleID="${style}"><Data ss:Type="${type||"String"}">${esc(v)}</Data></Cell>`;
-  const fcell=(f,style)=>`<Cell ss:StyleID="${style}"><Data ss:Type="Number"></Data><Formula>${esc(f)}</Formula></Cell>`;
-  let out=`<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>
-<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
-<Styles>
-<Style ss:ID="title"><Font ss:Bold="1" ss:Size="16" ss:Color="#FFFFFF"/><Interior ss:Color="#2563EB" ss:Pattern="Solid"/></Style>
-<Style ss:ID="head"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#1E40AF" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1"/></Borders></Style>
-<Style ss:ID="sec"><Font ss:Bold="1" ss:Color="#1E3A5F"/><Interior ss:Color="#DBEAFE" ss:Pattern="Solid"/></Style>
-<Style ss:ID="txt"><Alignment ss:WrapText="1" ss:Vertical="Top"/></Style>
-<Style ss:ID="num"><NumberFormat ss:Format="0.0000"/><Interior ss:Color="#ECFDF5" ss:Pattern="Solid"/></Style>
-<Style ss:ID="alt"><Interior ss:Color="#F1F5F9" ss:Pattern="Solid"/></Style>
-</Styles>
-<Worksheet ss:Name="TopoSolver"><Table>
-<Column ss:Width="340"/><Column ss:Width="300"/><Column ss:Width="220"/>
-<Row ss:Height="30">${cell("TopoSolver — calcoli","title")}${cell("","title")}${cell("","title")}</Row>
-<Row>${cell("Traccia","sec")}${cell($("trace").value.trim(),"txt")}${cell("","txt")}</Row>
-<Row>${cell("Dati","sec")}${cell($("data").value.trim(),"txt")}${cell("","txt")}</Row>
-<Row>${cell("Incognite","sec")}${cell($("unknowns").value.trim(),"txt")}${cell("","txt")}</Row>
-<Row>${cell("","txt")}</Row>
-<Row>${cell("Grandezza","head")}${cell("Risultato","head")}${cell("Valore (formula Excel)","head")}</Row>`;
-  rows.forEach((r,i)=>{const m=r[1].match(/[+-]?\d+(?:[.,]\d+)?/);
-    out+=`<Row>${cell(r[0],i%2?"alt":"txt")}${cell(r[1],i%2?"alt":"txt")}${m?fcell("="+m[0].replace(",","."),"num"):cell("","txt")}</Row>`});
-  out+=`<Row>${cell("","txt")}</Row><Row>${cell("Svolgimento","head")}${cell("Calcolo","head")}${cell("Formula Excel","head")}</Row>`;
-  for(const line of String(plain||"").split("\n")){
-    const t=line.trim();if(!t)continue;
-    const eq=t.split("=");const f=eq.length>1?excelFormula(eq.slice(1).join("=")):null;
-    const style=/^PASSAGGIO|^VERIFICA/.test(t)?"sec":"txt";
-    out+=`<Row>${cell(t,style)}${cell(eq.length>1?eq.slice(1).join("=").trim():"","txt")}${f?fcell(f,"num"):cell("","txt")}</Row>`;
-  }
-  out+=`</Table></Worksheet></Workbook>`;
-  downloadBlob(new Blob(["\ufeff"+out],{type:"application/vnd.ms-excel"}),"TopoSolver_calcoli.xls");
+  if(!drawingCases().length&&!$("table").querySelector("tr")){$("status").innerHTML='<span class="error">Prima risolvi l’esercizio.</span>';return}
+  downloadBlob(xlsxBlob(excelRows()),"TopoSolver_calcoli.xlsx");
 };
-$("dxf").onclick=()=>{
+// Segmenti e contorni di una figura: usati dal disegno a video e dal DXF
+function figureGeometry(c,pts,size){
+    const same=(a,b)=>dist(a,b)<size*1e-6,named=p=>pts.some(q=>same(p,q));
+    const segs=(c.lines||[]).map(l=>[l.p1,l.p2,"COSTRUZIONE"]);
+    let loops=(c.polygons||[]).map(p=>p.vertices);
+    if(!loops.length&&c.tri)loops=[c.tri.map(n=>c.points[n])];
+    if(!loops.length&&segs.length>2){ // contorno chiuso formato dai soli segmenti
+      const used=new Set(),loop=[segs[0][0]];let end=segs[0][1];used.add(0);
+      while(!same(end,loop[0])){const i=segs.findIndex((s,k)=>!used.has(k)&&(same(s[0],end)||same(s[1],end)));if(i<0)break;used.add(i);loop.push(end);end=same(segs[i][0],end)?segs[i][1]:segs[i][0]}
+      if(same(end,loop[0])&&loop.length>2)loops=[loop];
+    }
+    if(!loops.length&&!segs.length&&pts.length>2)loops=[pts];
+    const has=(a,b)=>segs.some(s=>same(s[0],a)&&same(s[1],b)||same(s[0],b)&&same(s[1],a));
+    for(const v of loops)v.forEach((a,i)=>{const b=v[(i+1)%v.length];if(!has(a,b))segs.push([a,b,"DISEGNO"])});
+    if(!segs.length&&pts.length===2)segs.push([pts[0],pts[1],"DISEGNO"]);
+    return {segs,loops,named};
+}
+function buildDxf(cases){
   let out="0\nSECTION\n2\nENTITIES\n";
-  for(const c of drawingCases()){
-    for(const l of c.lines||[])out+=`0\nLINE\n8\nCOSTRUZIONE\n10\n${l.p1[0]}\n20\n${l.p1[1]}\n30\n0\n11\n${l.p2[0]}\n21\n${l.p2[1]}\n31\n0\n`;
-    const pts=Object.values(c.points);
-    if(!(c.lines||[]).length&&pts.length>=2)for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];
-      out+=`0\nLINE\n8\nDISEGNO\n10\n${a[0]}\n20\n${a[1]}\n30\n0\n11\n${b[0]}\n21\n${b[1]}\n31\n0\n`}
-    for(const o of c.circles||[])out+=`0\nCIRCLE\n8\nCOSTRUZIONE\n10\n${o.center[0]}\n20\n${o.center[1]}\n30\n0\n40\n${o.radius}\n`;
-    for(const [n,p] of Object.entries(c.points))out+=`0\nTEXT\n8\nETICHETTE\n10\n${p[0]}\n20\n${p[1]}\n30\n0\n40\n2.5\n1\n${n}\n`;
+  const ent=(type,layer,color,codes)=>{out+=`0\n${type}\n8\n${layer}\n62\n${color}\n`+codes.map(([k,v])=>k+"\n"+v+"\n").join("")};
+  const line=(a,b,layer,color)=>ent("LINE",layer,color,[[10,a[0]],[20,a[1]],[30,0],[11,b[0]],[21,b[1]],[31,0]]);
+  // testo centrato; simboli speciali nella forma che i CAD leggono
+  const text=(p,h,s,layer,color,rot=0)=>ent("TEXT",layer,color,[[10,p[0]],[20,p[1]],[30,0],[40,h],
+    [1,String(s).replace(/°/g,"%%d").replace(/²/g,"2")],[50,rot],[72,1],[11,p[0]],[21,p[1]],[31,0],[73,2]]);
+  for(const c of cases){
+    const entries=Object.entries(c.points),pts=entries.map(e=>e[1]);if(!pts.length)continue;
+    const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),size=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))||1,h=size*.022;
+    const center=[xs.reduce((a,b)=>a+b,0)/pts.length,ys.reduce((a,b)=>a+b,0)/pts.length];
+    const {segs,loops,named}=figureGeometry(c,pts,size);
+    for(const [a,b,layer] of segs)line(a,b,layer,7);
+    for(const o of c.circles||[])ent("CIRCLE","COSTRUZIONE",8,[[10,o.center[0]],[20,o.center[1]],[30,0],[40,o.radius]]);
+    // Quote dei lati: testo parallelo al lato, verso l'esterno della figura
+    for(const [a,b] of segs){
+      const L=dist(a,b);if(L<size*1e-6||!named(a)||!named(b))continue;
+      const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];let nx=-(b[1]-a[1])/L,ny=(b[0]-a[0])/L;
+      if((m[0]-center[0])*nx+(m[1]-center[1])*ny<0){nx=-nx;ny=-ny}
+      let rot=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;if(rot>90)rot-=180;if(rot<=-90)rot+=180;
+      text([m[0]+nx*h*1.3,m[1]+ny*h*1.3],h,`${fmt(L,2)} m`,"QUOTE_LATI",3,rot);
+    }
+    // Quote degli angoli interni, nel sistema scelto
+    for(const v of loops){
+      const ccw=v.reduce((s,p,i)=>{const q=v[(i+1)%v.length];return s+(p[0]-v[0][0])*(q[1]-v[0][1])-(q[0]-v[0][0])*(p[1]-v[0][1])},0)>0;
+      v.forEach((p,i)=>{
+        const prev=v[(i+v.length-1)%v.length],next=v[(i+1)%v.length],dir=q=>Math.atan2(q[1]-p[1],q[0]-p[0])*180/Math.PI;
+        const from=dir(ccw?next:prev),to=dir(ccw?prev:next),ang=((to-from)%360+360)%360;
+        const r=Math.min(size*.09,.25*dist(p,prev),.25*dist(p,next));if(!r||ang<1e-6)return;
+        ent("ARC","QUOTE_ANGOLI",30,[[10,p[0]],[20,p[1]],[30,0],[40,r],[50,(from+360)%360],[51,(to+360)%360]]);
+        const mid=(from+ang/2)*Math.PI/180,d=r+h*2.6;
+        text([p[0]+d*Math.cos(mid),p[1]+d*Math.sin(mid)],h*.85,dms(ang),"QUOTE_ANGOLI",30);
+      });
+    }
+    // Vertici colorati: cerchio, punto pieno e nome
+    entries.forEach(([n,p],i)=>{
+      const color=[1,5,6,4,2,3][i%6],r=h*.45;
+      ent("CIRCLE","VERTICI",color,[[10,p[0]],[20,p[1]],[30,0],[40,r]]);
+      ent("SOLID","VERTICI",color,[[10,p[0]-r],[20,p[1]],[30,0],[11,p[0]],[21,p[1]-r],[31,0],[12,p[0]],[22,p[1]+r],[32,0],[13,p[0]+r],[23,p[1]],[33,0]]);
+      let dx=p[0]-center[0],dy=p[1]-center[1];const d=Math.hypot(dx,dy);if(d){dx/=d;dy/=d}else{dx=0;dy=1}
+      text([p[0]+dx*h*2,p[1]+dy*h*2],h*1.3,n,"VERTICI",color);
+    });
   }
-  out+="0\nENDSEC\n0\nEOF\n";downloadBlob(new Blob([out],{type:"application/dxf"}),"TopoSolver_disegno_tabella.dxf");
+  return out+"0\nENDSEC\n0\nEOF\n";
+}
+$("dxf").onclick=()=>{
+  downloadBlob(new Blob([buildDxf(drawingCases())],{type:"application/dxf"}),"TopoSolver_disegno_tabella.dxf");
 };
 $("tbHome").onclick=()=>{zoom=1;setProgress(1)};
 $("tbBack").onclick=()=>{const b=[0,.25,.55,.78,.92,1];setProgress([...b].reverse().find(x=>x<progress-.001)??0)};
