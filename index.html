@@ -125,6 +125,7 @@ Promise.race([font,new Promise(r=>setTimeout(r,1500))]).then(()=>{
 <div class="step">4. Alla fine mostra</div>
 <select id="filter" disabled><option>Prima risolvi in automatico</option></select>
 <button class="primary" id="solve">Confermo i dati: risolvi in automatico</button>
+<div class="row" style="margin-top:10px"><button id="askAI">Risolvi con Gemini</button></div>
 <p class="hint" id="status">Stessa logica della build desktop, nel browser.</p>
 </section>
 <section class="card">
@@ -752,7 +753,7 @@ function selectedResults(){
   return choice.startsWith("Solo ")?ok.filter(r=>r.method===choice.slice(5)):ok;
 }
 function drawingCases(){
-  if(constructionCase)return[constructionCase];
+  if(constructionCase)return Object.keys(constructionCase.points).length?[constructionCase]:[];
   const out=[],seen=new Set();
   for(const r of selectedResults())for(const c of r.cases){
     if(!Object.keys(c.points||{}).length)continue;
@@ -927,7 +928,9 @@ async function verifyWithGemini(){
   if(!trace&&!data)return;
   setBusy("Risoluzione TopoSolver pronta. Gemini sta verificando se è corretta…");
   try{
+    const run=aiRun;
     const plan=await geminiSolvePlan(trace,data);
+    if(run!==aiRun)return;
     const gcase=geminiCaseFromPlan(plan);
     const decl=declaredVertices(trace),allowed=[...decl,...extraPoints(),..."P"];
     if(decl.length&&Object.keys(gcase.points).some(n=>!allowed.includes(n[0])))throw new Error("risposta scartata: conteneva vertici non presenti nella traccia");
@@ -944,7 +947,47 @@ async function verifyWithGemini(){
   }
 }
 
+// Ultima risorsa: Gemini risolve, un secondo calcolo di Gemini controlla
+let aiRun=0;
+async function solveWithAI(reason){
+  const trace=$("trace").value.trim(),data=$("data").value.trim(),run=++aiRun;
+  const stale=()=>run!==aiRun||trace!==$("trace").value.trim()||data!==$("data").value.trim();
+  constructionCase=null;autoResults=[];$("solution").innerHTML="";$("table").innerHTML="";draw();
+  if(!trace){$("status").innerHTML='<span class="error">Per risolvere con Gemini scrivi la traccia completa.</span>';return}
+  setBusy("Gemini sta risolvendo l’esercizio…");
+  const rule="\nPuò essere qualsiasi problema di topografia (rilievo, livellazione, aree e loro divisione, curve, volumi, spianamenti...). Rispondi a TUTTE le richieste della traccia. Se non serve o non si può disegnare, lascia \"costruzione\" vuota. Se i dati non bastano o la traccia è ambigua, NON inventare valori: metti \"metodo\":\"DATI INSUFFICIENTI\" e spiega in \"verifica\" cosa manca.";
+  try{
+    const plan=await geminiSolvePlan(trace,data,rule);
+    if(stale())return;
+    if(/INSUFFICIENT/i.test(plan.metodo||""))throw new Error("dati insufficienti. "+(plan.verifica||""));
+    if(!(plan.risultati||[]).length)throw new Error("nessun risultato prodotto.");
+    setBusy("Secondo calcolo di controllo…");
+    let agree=false;
+    try{
+      const other=await geminiSolvePlan(trace,data,rule+"\nQuesto è un CONTROLLO INDIPENDENTE: se possibile usa un metodo diverso.");
+      const nums=a=>(a.join(" ").match(/[+-]?\d+(?:[.,]\d+)?/g)||[]).map(x=>parseFloat(x.replace(",",".")));
+      const values=r=>nums(r.map(x=>String(x).split("=").slice(1).join("=")));
+      const A=values(plan.risultati),B=values(other.risultati||[]);
+      agree=A.length>0&&A.every(n=>B.some(m=>Math.abs(m-n)<=Math.max(.01,Math.abs(n)*.001)));
+    }catch(e){}
+    if(stale())return;
+    let c;
+    try{c=geminiCaseFromPlan(plan)}
+    catch(e){c={points:{},lines:[],circles:[],polygons:[],derived:[],results:plan.risultati,
+      steps:(plan.passaggi||[]).map(p=>`PASSAGGIO — ${p.titolo||"calcolo"}\nPerché possiamo farlo: ${p.perche||""}\nFormula base: ${p.formula||""}\nSostituzione: ${p.sostituzione||""}\nRisultato: ${p.risultato||""}`)}}
+    const warning=agree?"Due calcoli di Gemini coincidono. Non è una verifica di TopoSolver: ricontrolla i passaggi.":"ATTENZIONE: il controllo non conferma questi risultati. Non considerarli corretti senza rifare i calcoli.";
+    constructionCase={...c,summary:["Metodo: Gemini (intelligenza artificiale)",plan.metodo||"",warning,"Risultati:",...c.results]};
+    $("filter").innerHTML="<option>Solo Gemini</option>";$("filter").disabled=false;
+    $("status").innerHTML=`<span class="${agree?"ok":"error"}">${esc(warning)}</span>`;
+    progress=1;render();
+  }catch(e){
+    if(stale())return;
+    const msg="Gemini non ha risolto: "+e.message+(reason?" — TopoSolver: "+reason:"");
+    $("summary").innerHTML="<b>ERRORE</b>\n"+esc(msg);$("status").innerHTML='<span class="error">'+esc(msg)+'</span>';
+  }
+}
 $("solve").onclick=()=>{
+  aiRun++;
   try{
     let source=$("data").value;
     const greek=assignGreek(source),greekRows=source.split(/[\n;]/).filter(l=>/^\s*[α-ω][1-9]?\s*=/.test(l));
@@ -966,6 +1009,7 @@ $("solve").onclick=()=>{
     const flagged=source.match(/DA CORREGGERE:[^\n]*/);if(flagged)throw new Error(flagged[0]);
     const problems=vertexProblems(source,$("trace").value);
     if(problems.length)throw new Error("DA CORREGGERE: "+problems.join("; "));
+    try{
     if(/triangolazione|triangolo\s+[A-Z]{3}/i.test(source)||/\b[A-Z]{3}\s*[:\-]\s*[^\n]*=/i.test(source)){
       const c=solveTriangulation(source);
       autoResults=[{method:"Triangolazione",cases:[c],error:""}];
@@ -982,9 +1026,17 @@ $("solve").onclick=()=>{
       autoResults=solveAll(parseNumeric(toInternal(source,names)));
       if(names.length<3&&autoResults.some(r=>r.cases.some(c=>c.points.C||(c.values&&"C"in c.values)))){autoResults=[];throw new Error("DA CORREGGERE: manca il nome del terzo vertice: scrivilo nella traccia o nelle Incognite.")}
       renameResults(autoResults,names);
+      if(!autoResults.some(r=>r.cases.length))throw new Error(autoResults.map(r=>r.error).filter(Boolean)[0]||"Nessun metodo applicabile.");
       const ok=autoResults.filter(r=>r.cases.length);
       $("filter").innerHTML=ok.length?`<option>Tutti i metodi applicabili</option>`+ok.map(r=>`<option>Solo ${esc(r.method)}</option>`).join(""):"<option>Nessun metodo applicabile</option>";
       $("filter").disabled=!ok.length;
+    }
+    }catch(first){
+      // Se il metodo specifico non basta, provo il solutore generale
+      autoResults=[];
+      try{constructionCase=solveNetwork(source)}
+      catch(second){throw new Error(second.message+" (metodo specifico: "+first.message.replace(/^DA CORREGGERE:\s*/,"")+")")}
+      $("filter").innerHTML="<option>Solo Solutore generale</option>";$("filter").disabled=false;
     }
     const vv=(()=>{try{return parseNumeric(autoResults.length&&!/TRIANGOLO/i.test(source)&&declaredVertices($("trace").value).length<=3?toInternal(source,triangleNames(source)):source)}catch(e){return{}}})();
     if("A"in vv&&"B"in vv&&"C"in vv&&Math.abs(vv.A+vv.B+vv.C-180)>1e-9)
@@ -992,10 +1044,12 @@ $("solve").onclick=()=>{
     else $("status").innerHTML='<span class="ok">Risoluzione automatica completata.</span> Ora scegli cosa mostrare.';
     addGreekInfo(greek);render();startAnimation();verifyWithGemini();
   }catch(e){
+    if($("trace").value.trim()&&!autoResults.some(r=>r.cases.length)&&!constructionCase){solveWithAI(e.message);return}
     $("summary").innerHTML="<b>ERRORE</b>\n"+esc(e.message);$("solution").innerHTML="";$("table").innerHTML="";
     $("status").innerHTML='<span class="error">'+esc(e.message)+'</span>';draw();
   }
 };
+$("askAI").onclick=()=>solveWithAI("");
 $("filter").onchange=()=>{progress=1;render()};
 $("play").onclick=()=>{if(timer){cancelAnimationFrame(timer);timer=null;$("play").textContent="▶ Riprendi costruzione"}else startAnimation(true)};
 $("step").onclick=()=>{cancelAnimationFrame(timer);timer=null;$("play").textContent="▶ Riprendi costruzione";const b=[0,.25,.55,.78,.92,1];setProgress(b.find(x=>x>progress+.001)??1)};
@@ -1024,7 +1078,7 @@ $("sense").onchange=draw;$("coords").onchange=draw;
 $("unit").onchange=()=>{if(autoResults.length||constructionCase)render();else draw()};
 $("tabSolution").onclick=()=>{$("solutionPane").hidden=false;$("tablePane").hidden=true;$("tabSolution").classList.add("active");$("tabTable").classList.remove("active")};
 $("tabTable").onclick=()=>{$("solutionPane").hidden=true;$("tablePane").hidden=false;$("tabTable").classList.add("active");$("tabSolution").classList.remove("active")};
-$("newExercise").onclick=()=>{$("trace").value="";$("data").value="";autoResults=[];constructionCase=null;plain="";$("filter").innerHTML="<option>Prima risolvi in automatico</option>";$("filter").disabled=true;$("summary").innerHTML="<b>RIASSUNTO</b>\nNuovo esercizio: carica una foto o scrivi la traccia.";$("solution").innerHTML="";$("table").innerHTML="";progress=1;draw()};
+$("newExercise").onclick=()=>{aiRun++;$("trace").value="";$("data").value="";autoResults=[];constructionCase=null;plain="";$("filter").innerHTML="<option>Prima risolvi in automatico</option>";$("filter").disabled=true;$("summary").innerHTML="<b>RIASSUNTO</b>\nNuovo esercizio: carica una foto o scrivi la traccia.";$("solution").innerHTML="";$("table").innerHTML="";progress=1;draw()};
 
 
 
@@ -1121,6 +1175,97 @@ function solvePolygon(source){
   }
   return {kind:"polygon",points:pts,lines,circles:[],polygons:[{name:verts.join(""),labels:verts,vertices:verts.map(v=>pts[v])}],derived:[],steps,results,
     summary:[`Poligono ${verts.join("")}`,`Perimetro = ${fmt(per)} m`,`S = ${fmt(area)} m²`]};
+}
+// Solutore generale: qualsiasi numero di punti, minimi quadrati su tutti i dati insieme
+function solveNetwork(source){
+  const num=s=>parseFloat(String(s).replace(",",".")),N="([+-]?\\d+(?:[.,]\\d+)?)",D=Math.PI/180;
+  let text=greekAngles(source);const known={},obs=[],names=[],skipped=[];
+  const add=(...p)=>p.forEach(c=>{if(!names.includes(c))names.push(c)});
+  const take=(rx,fn)=>{text=text.replace(rx,(...m)=>{fn(...m);return " "})};
+  take(new RegExp("\\b([XY])_?([A-Z])\\s*=\\s*"+N+"(?:\\s*m\\b)?","g"),(a,k,p,v)=>{(known[p]=known[p]||{})[k]=num(v);add(p)});
+  take(new RegExp("(?:\\bAz\\s*\\(?\\s*([A-Z])([A-Z])\\s*\\)?|\\(([A-Z])([A-Z])\\))\\s*=\\s*"+N+"\\s*(gon|rad|°)?","g"),(a,p,q,r,s,v,u)=>{
+    const unit=u?angleUnitCode(u,"deg"):angleUnitCode(detectAngleUnit(source),currentAngleUnit());p=p||r;q=q||s;add(p,q);
+    obs.push({t:"az",p:[p,q],v:num(v)*(unit==="gon"?.9:unit==="rad"?180/Math.PI:1),label:`Az(${p}${q})`})});
+  take(new RegExp("\\b([A-Z])([A-Z])\\s*=\\s*"+N+"(?!\\d|[.,]\\d|\\s*(?:gon|grad|rad|°))(?:\\s*m\\b)?","g"),(a,p,q,v)=>{add(p,q);obs.push({t:"d",p:[p,q],v:num(v),label:p+q})});
+  const decl=declaredVertices($("trace").value);let area=null;
+  take(new RegExp("(?:^|[\\n;])\\s*(?:S|[Aa]rea|[Ss]uperficie)\\s*=\\s*"+N+"\\s*(?:m²|m2|mq)?","g"),(a,v)=>area=num(v));
+  for(const a of angleEntries(text,currentAngleUnit())){
+    let p;
+    if(a.label.length===3)p=a.label.split("");
+    else{const v=a.vertex,i=decl.indexOf(v);
+      const near=uniq(obs.filter(o=>o.t==="d"&&o.p.includes(v)).map(o=>o.p.find(c=>c!==v)));
+      if(!a.sub&&decl.length>2&&i>=0)p=[decl[(i+decl.length-1)%decl.length],v,decl[(i+1)%decl.length]];
+      else if(!a.sub&&near.length===2)p=[near[0],v,near[1]];
+      else{skipped.push(formatAngleEntry(a));continue}}
+    add(...p);obs.push({t:"a",p,v:a.degrees>180?360-a.degrees:a.degrees,label:"angolo "+p.join("")});
+  }
+  if(area!==null&&decl.length>2){add(...decl);obs.push({t:"s",p:decl,v:area,label:"Area "+decl.join("")})}
+  const warn=skipped.length?` Angoli non usati perché non è chiaro tra quali lati stanno: ${skipped.join(", ")} (scrivili con tre lettere, es. EAB=45 gon).`:"";
+  if(names.length<2||!obs.length)throw new Error("Dati insufficienti per costruire la figura."+warn);
+  const fixed=names.filter(n=>known[n]&&"X"in known[n]&&"Y"in known[n]);
+  if(fixed.length<2&&!obs.some(o=>o.t==="d"||o.t==="s"))throw new Error("Manca una misura di lunghezza (un lato o due punti con coordinate)."+warn);
+  // Senza coordinate fisso io il sistema di riferimento
+  const order=[...fixed,...names.filter(n=>!fixed.includes(n))],base={};
+  fixed.forEach(n=>base[n]=[known[n].X,known[n].Y]);
+  const origin=fixed.length?null:order[0];if(origin)base[origin]=[0,0];
+  const axis=fixed.length<2&&!obs.some(o=>o.t==="az")?order[1]:null;
+  const free=[];for(const n of order)if(!base[n]){free.push([n,0]);if(n!==axis)free.push([n,1])}
+  const c0=base[order[0]]||[0,0];
+  const size=Math.max(1,...obs.filter(o=>o.t==="d").map(o=>o.v),...obs.filter(o=>o.t==="s").map(o=>Math.sqrt(o.v)),...fixed.map(n=>dist(base[n],c0)));
+  const build=x=>{const P={};for(const n of order)P[n]=base[n]?base[n].slice():[c0[0],c0[1]];free.forEach(([n,k],i)=>P[n][k]=x[i]);return P};
+  const wrap=d=>((d+540)%360)-180;
+  const value=(o,P)=>{const [a,b,c]=o.p.map(n=>P[n]);
+    if(o.t==="d")return dist(a,b);
+    if(o.t==="az")return (Math.atan2(b[0]-a[0],b[1]-a[1])/D+360)%360;
+    if(o.t==="a"){const ux=a[0]-b[0],uy=a[1]-b[1],vx=c[0]-b[0],vy=c[1]-b[1];return Math.atan2(Math.abs(ux*vy-uy*vx),ux*vx+uy*vy)/D}
+    let s=0;o.p.forEach((n,i)=>{const p=P[n],q=P[o.p[(i+1)%o.p.length]];s+=(p[0]-c0[0])*(q[1]-c0[1])-(q[0]-c0[0])*(p[1]-c0[1])});return Math.abs(s)/2};
+  const tol=o=>o.t==="d"?.02:o.t==="s"?Math.max(1,o.v*.001):.01;
+  const res=x=>{const P=build(x);return obs.map(o=>{const d=value(o,P)-o.v;return (o.t==="a"||o.t==="az"?wrap(d):d)/tol(o)})};
+  const cost=r=>r.reduce((s,v)=>s+v*v,0);
+  const jac=(x,r)=>{const h=size*1e-7,cols=x.map((v,j)=>{const y=x.slice();y[j]+=h;return res(y).map((w,i)=>(w-r[i])/h)});return r.map((_,i)=>cols.map(c=>c[i]))};
+  const normal=(J,r,n)=>{const A=[...Array(n)].map(()=>Array(n).fill(0)),g=Array(n).fill(0);J.forEach((row,i)=>{for(let j=0;j<n;j++){g[j]-=row[j]*r[i];for(let k=0;k<n;k++)A[j][k]+=row[j]*row[k]}});return [A,g]};
+  const gauss=(A,g)=>{const n=g.length,M=A.map((r,i)=>[...r,g[i]]);for(let i=0;i<n;i++){let p=i;for(let k=i+1;k<n;k++)if(Math.abs(M[k][i])>Math.abs(M[p][i]))p=k;[M[i],M[p]]=[M[p],M[i]];if(!M[i][i])return null;for(let k=i+1;k<n;k++){const f=M[k][i]/M[i][i];for(let j=i;j<=n;j++)M[k][j]-=f*M[i][j]}}const x=Array(n).fill(0);for(let i=n-1;i>=0;i--){let s=M[i][n];for(let j=i+1;j<n;j++)s-=M[i][j]*x[j];x[i]=s/M[i][i]}return x};
+  let seed=7;const rnd=()=>(seed=(seed*48271)%2147483647)/2147483647;
+  const found=[];let best=null;const t0=Date.now();
+  for(let s=0;s<400&&Date.now()-t0<6000;s++){
+    let x=free.map(([n,k])=>c0[k]+(rnd()*2-1)*size*1.5),r=res(x),c=cost(r),mu=1e-3;
+    for(let it=0;it<60&&free.length&&c>1e-12;it++){
+      const [A,g]=normal(jac(x,r),r,x.length);A.forEach((row,i)=>row[i]+=mu*(row[i]||1));
+      const step=gauss(A,g);if(!step){mu*=10;continue}
+      const y=x.map((v,i)=>v+step[i]),ry=res(y),cy=cost(ry);
+      if(cy<c){x=y;r=ry;c=cy;mu=Math.max(1e-9,mu/5)}else{mu*=8;if(mu>1e12)break}
+    }
+    if(!best||c<best.c)best={x,r,c};
+    if(r.some(v=>Math.abs(v)>3))continue;
+    const P=build(x);
+    // Elimino le immagini speculari quando il riferimento è libero
+    if(axis){if(P[axis][0]<(base[order[0]]||c0)[0])for(const n of order)P[n][0]=2*c0[0]-P[n][0];
+      const third=order.find(n=>Math.abs(P[n][1]-c0[1])>size*1e-4);if(third&&P[third][1]<c0[1])for(const n of order)P[n][1]=2*c0[1]-P[n][1]}
+    if(!found.some(f=>order.every(n=>dist(f.P[n],P[n])<size*1e-3)))found.push({P,x,r});
+    if(found.length>8)break;
+  }
+  if(!found.length){const off=obs.filter((o,i)=>Math.abs(best.r[i])>3).map(o=>o.label);throw new Error(`I dati non sono compatibili tra loro (controlla: ${off.join(", ")}).`+warn)}
+  if(free.length){ // rango: se qualche direzione resta libera la figura non è determinata
+    const f=found[0],J=jac(f.x,f.r),[A]=normal(J,f.r,free.length),sc=A.map((r,i)=>Math.sqrt(r[i])||1),M=A.map((r,i)=>r.map((v,j)=>v/sc[i]/sc[j])),loose=[];
+    for(let i=0;i<M.length;i++){if(M[i][i]<1e-8){loose.push(free[i][0]);continue}for(let k=i+1;k<M.length;k++){const q=M[k][i]/M[i][i];for(let j=i;j<M.length;j++)M[k][j]-=q*M[i][j]}}
+    if(loose.length||found.length>8)throw new Error(`Dati insufficienti: la posizione di ${uniq(loose.length?loose:free.map(f=>f[0])).join(", ")} non è determinata.`+warn);
+  }
+  // Prima la figura più probabile: contorno non intrecciato, punti dalla stessa parte della base
+  const score=f=>(decl.length>3&&decl.every(n=>f.P[n])&&polygonSelfIntersects(decl.map(n=>f.P[n]))?-1000:0)+order.filter(n=>f.P[n][1]>=c0[1]-size*1e-6).length;
+  found.sort((a,b)=>score(b)-score(a));
+  const P=found[0].P,loop=decl.length>2&&decl.every(n=>P[n])?decl:order;
+  const pairs=[];const pair=(a,b)=>{if(!pairs.some(p=>p.includes(a)&&p.includes(b)))pairs.push([a,b])};
+  loop.forEach((n,i)=>pair(n,loop[(i+1)%loop.length]));obs.forEach(o=>{if(o.t==="d"||o.t==="az")pair(...o.p);if(o.t==="a"){pair(o.p[1],o.p[0]);pair(o.p[1],o.p[2])}});
+  const describe=Q=>order.map(n=>`${n} = (${fmt(Q[n][0])}; ${fmt(Q[n][1])}) m`);
+  const sides=pairs.map(([a,b])=>`${a}${b} = ${fmt(dist(P[a],P[b]))} m`);
+  const S=loop.length>2?value({t:"s",p:loop},P):null;
+  const results=[...describe(P),...sides,...(S===null?[]:[`Area ${loop.join("")} = ${fmt(S)} m²`])];
+  const steps=[`PASSAGGIO — sistema di riferimento\n${fixed.length?"Punti con coordinate note: "+fixed.join(", "):"Nessuna coordinata data: pongo "+origin+" nell'origine"}${axis?`; la direzione ${order[0]}${axis} è assunta come asse X`:""}.`,
+    `PASSAGGIO — calcolo simultaneo dei punti\nMetodo: minimi quadrati su tutti i dati (calcolo numerico, non una sequenza di formule da quaderno).\nDati usati: ${obs.map(o=>o.label+" = "+(o.t==="a"||o.t==="az"?dms(o.v):fmt(o.v))).join("; ")}`,
+    `PASSAGGIO — verifica dei dati\n${obs.map(o=>{const d=value(o,P)-o.v;return `${o.label}: scarto ${fmt(Math.abs(o.t==="a"||o.t==="az"?wrap(d):d))}${o.t==="d"?" m":o.t==="s"?" m²":"°"}`}).join("\n")}`,
+    ...found.slice(1).map((f,i)=>`SOLUZIONE ALTERNATIVA ${i+2} (compatibile con gli stessi dati)\n${describe(f.P).join("\n")}`)];
+  return {kind:"polygon",points:P,lines:pairs.map(([a,b])=>({name:a+b,p1:P[a],p2:P[b]})),circles:[],polygons:loop.length>2?[{name:loop.join(""),labels:loop,vertices:loop.map(n=>P[n])}]:[],derived:[],steps,results,
+    summary:["Metodo: solutore generale",`Punti: ${order.join(", ")}`,found.length>1?`ATTENZIONE: ${found.length} figure diverse rispettano i dati; mostro la prima, le altre sono in fondo.`:"Soluzione trovata.",...(warn?[warn.trim()]:[]),...results]};
 }
 // Il motore triangolo lavora su ABC: traduco i nomi veri in ingresso e di nuovo in uscita
 function triangleNames(source){
@@ -1472,7 +1617,7 @@ function ocrScore(text,confidence){
 }
 
 const GEMINI_PROXY="https://toposolver.vogliosoldi10078.workers.dev";
-const GEMINI_PROMPT="PEDICI: il numero piccolo accanto alla lettera fa parte del NOME dell'angolo. GIUSTO: B2=35,35 gon. SBAGLIATO: B=2. SBAGLIATO: B=2=35,35. VERTICI (REGOLA PRINCIPALE): prima riga della risposta «VERTICI: ...» con SOLO le lettere dei vertici scritte nella traccia o sulla figura, nell’ordine con cui la traccia nomina la figura (altrimenti seguendo il contorno). Conta tutte le lettere, anche E ed F. Non rinominare e non aggiungere vertici. GIUSTO: figura AEBF → «VERTICI: A, E, B, F». SBAGLIATO: A, B, C, D oppure A, B, C. Con AEBF la lettera C non deve comparire in nessun punto della risposta. Le lettere degli esempi seguenti mostrano solo il formato: non copiarle. LETTERE GRECHE: scrivile SEMPRE con il simbolo (α β γ δ ε θ φ ω), anche con pedice (γ1); mai sostituirle con A, B, C, D, a, B, y o d, e non scriverle a parole. Punti, lati, diagonali e area vanno riportati solo se presenti nell’esercizio. COORDINATE: trascrivi sempre tutte le coordinate con il segno, anche se ci sono tabelle di angoli. REGOLA TABELLE: trascrivi ogni tabella di angoli RIGA PER RIGA, una riga per triangolo, con il nome del triangolo ESATTAMENTE come sul libro (es. BAP, non BAC) e la lettera di ogni angolo uguale al suo vertice, nel formato TRIANGOLO MAC: M1=77,8008 gon; A1=71,4496 gon; C1=50,7446 gon (anche se sulla foto il triangolo è una colonna). Conserva i pedici numerici attaccati alla lettera (C3, B2: mai B=1=...), anche per gli angoli normali senza pedice scrivi A=... B=... C=... e scrivi l'unità (gon, grad, rad o gradi) dopo OGNI angolo. Scrivi il lato noto come AB=3517,00 m. Non usare LaTeX. Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: che contenga TUTTI i valori numerici assegnati: tutte le coordinate, tutti i lati e OGNI angolo letto nella traccia o nelle tabelle. Ogni angolo deve avere la propria unità scritta subito dopo il valore, anche quando il testo dice l'unità una sola volta (es. «angoli in gon: A=42,10 B=61,20» diventa «DATI: A=42,10 gon; B=61,20 gon»). Conserva i pedici: A1, B2, C3. Riconosci anche α/β/γ, alfa/beta/gamma, Â/B̂/Ĉ e nomi come angolo CAB; per «angolo in A di 42°» scrivi A=42°. Per i gradi sessagesimali conserva gradi, primi e secondi (es. A=42°30'15\"). Scrivi nella riga INCOGNITE: SOLO gli elementi da calcolare, senza valori numerici e senza copiare i dati. ESEMPIO GIUSTO: «DATI: XA=0; YA=0; XB=100; YB=0; α=76,1978 gon; β=57,4036 gon; AB=100 m» e «INCOGNITE: coordinate di C; area». ESEMPIO SBAGLIATO: «DATI: Area s; superficie; calcola; α=76,1978» oppure «INCOGNITE: A=42 gon; AB=100 m». Parole come Area S, superficie, calcola, determina NON sono dati: inseriscile tra le incognite come «area» solo se la richiesta chiede di calcolarla. Se è una triangolazione con tabella, trascrivi ogni riga come «TRIANGOLO BAP: B1=... gon; A1=... gon; P1=... gon» e «TRIANGOLO APN: A2=... gon; P2=... gon; N2=... gon», mantenendo ESATTAMENTE nomi e vertici originali; il lato noto come «BASE AB=... m». Non omettere angoli anche se sono presenti coordinate, tabelle, o manca la parola triangolazione. Non inventare numeri o unità.";
+const GEMINI_PROMPT="PEDICI: il numero piccolo accanto alla lettera fa parte del NOME dell'angolo. GIUSTO: B2=35,35 gon. SBAGLIATO: B=2. SBAGLIATO: B=2=35,35. VERTICI (REGOLA PRINCIPALE): prima riga della risposta «VERTICI: ...» con SOLO le lettere dei vertici scritte nella traccia o sulla figura, nell’ordine con cui la traccia nomina la figura (altrimenti seguendo il contorno). Conta tutte le lettere, anche E ed F. Non rinominare e non aggiungere vertici. GIUSTO: figura AEBF → «VERTICI: A, E, B, F». SBAGLIATO: A, B, C, D oppure A, B, C. Con AEBF la lettera C non deve comparire in nessun punto della risposta. Le lettere degli esempi seguenti mostrano solo il formato: non copiarle. LETTERE GRECHE: scrivile SEMPRE con il simbolo (α β γ δ ε θ φ ω), anche con pedice (γ1); mai sostituirle con A, B, C, D, a, B, y o d, e non scriverle a parole. Punti, lati, diagonali e area vanno riportati solo se presenti nell’esercizio. COORDINATE: trascrivi sempre tutte le coordinate con il segno, anche se ci sono tabelle di angoli. REGOLA TABELLE: trascrivi ogni tabella di angoli RIGA PER RIGA, una riga per triangolo, con il nome del triangolo ESATTAMENTE come sul libro (es. BAP, non BAC) e la lettera di ogni angolo uguale al suo vertice, nel formato TRIANGOLO MAC: M1=77,8008 gon; A1=71,4496 gon; C1=50,7446 gon (anche se sulla foto il triangolo è una colonna). Conserva i pedici numerici attaccati alla lettera (C3, B2: mai B=1=...), anche per gli angoli normali senza pedice scrivi A=... B=... C=... e scrivi l'unità (gon, grad, rad o gradi) dopo OGNI angolo. Scrivi il lato noto come AB=3517,00 m. Se ci sono più di tre punti, scrivi ogni angolo con TRE lettere, con il vertice al centro (es. EAB=45,0000 gon), ricavandole dalla figura. Non usare LaTeX. Trascrivi ESATTAMENTE il testo di questo esercizio di topografia, senza risolvere e senza inventare. Conserva pedici (XA, YA, XB, YB), segni + e -, virgole decimali, angoli greci α β γ, unità gon/gradi e la richiesta finale. Alla fine aggiungi una riga DATI: che contenga TUTTI i valori numerici assegnati: tutte le coordinate, tutti i lati e OGNI angolo letto nella traccia o nelle tabelle. Ogni angolo deve avere la propria unità scritta subito dopo il valore, anche quando il testo dice l'unità una sola volta (es. «angoli in gon: A=42,10 B=61,20» diventa «DATI: A=42,10 gon; B=61,20 gon»). Conserva i pedici: A1, B2, C3. Riconosci anche α/β/γ, alfa/beta/gamma, Â/B̂/Ĉ e nomi come angolo CAB; per «angolo in A di 42°» scrivi A=42°. Per i gradi sessagesimali conserva gradi, primi e secondi (es. A=42°30'15\"). Scrivi nella riga INCOGNITE: SOLO gli elementi da calcolare, senza valori numerici e senza copiare i dati. ESEMPIO GIUSTO: «DATI: XA=0; YA=0; XB=100; YB=0; α=76,1978 gon; β=57,4036 gon; AB=100 m» e «INCOGNITE: coordinate di C; area». ESEMPIO SBAGLIATO: «DATI: Area s; superficie; calcola; α=76,1978» oppure «INCOGNITE: A=42 gon; AB=100 m». Parole come Area S, superficie, calcola, determina NON sono dati: inseriscile tra le incognite come «area» solo se la richiesta chiede di calcolarla. Se è una triangolazione con tabella, trascrivi ogni riga come «TRIANGOLO BAP: B1=... gon; A1=... gon; P1=... gon» e «TRIANGOLO APN: A2=... gon; P2=... gon; N2=... gon», mantenendo ESATTAMENTE nomi e vertici originali; il lato noto come «BASE AB=... m». Non omettere angoli anche se sono presenti coordinate, tabelle, o manca la parola triangolazione. Non inventare numeri o unità.";
 
 
 let heicLib=null;
