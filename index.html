@@ -932,10 +932,10 @@ ${data}
 ${extra}`;
   const body=JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0,responseMimeType:"application/json"}});
   let res=null;
-  for(let attempt=1;attempt<=5;attempt++){
+  for(let attempt=1;attempt<=1;attempt++){
     res=await fetch(GEMINI_PROXY,{method:"POST",headers:{"Content-Type":"application/json"},body});
     if(res.ok)break;
-    if(![429,500,502,503].includes(res.status)||attempt===5)throw new Error("Gemini: errore "+res.status);
+    if(![429,500,502,503].includes(res.status)||attempt===1)throw new Error("Gemini: errore "+res.status);
     setBusy(`Gemini è sovraccarico (errore ${res.status}): riprovo automaticamente, tentativo ${attempt+1} di 5…`);
     await new Promise(r=>setTimeout(r,attempt*3000));
   }
@@ -1712,11 +1712,11 @@ async function geminiReadPhotos(files){
   const body=JSON.stringify({contents:[{parts}],
       generationConfig:{temperature:0,responseMimeType:"application/json"}});
   let res=null;
-  for(let attempt=1;attempt<=4;attempt++){
+  for(let attempt=1;attempt<=1;attempt++){
     res=await fetch(GEMINI_PROXY,{method:"POST",headers:{"Content-Type":"application/json"},body,
       signal:AbortSignal.timeout?AbortSignal.timeout(120000):undefined});
     if(res.ok)break;
-    if(![429,500,502,503].includes(res.status)||attempt===4)
+    if(![429,500,502,503].includes(res.status)||attempt===1)
       throw new Error("Gemini API: errore "+res.status+(res.status===503?" (servizio sovraccarico, riprova tra qualche minuto)":"")+".");
     setBusy(`Gemini è sovraccarico (errore ${res.status}): riprovo automaticamente, tentativo ${attempt+1} di 4…`);
     await new Promise(r=>setTimeout(r,attempt*3000));
