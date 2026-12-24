@@ -1464,73 +1464,57 @@ async function fileToInline(file){
     return {mime_type:file.type||"image/heic",data:btoa(bin)};
   }
 }
-async function geminiReadPhoto(file){
-  if(!GEMINI_PROXY)return null;
-  const inline=await fileToInline(file);
-  const res=await fetch(GEMINI_PROXY||"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",{
-    method:"POST",
-    headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({contents:[{parts:[{text:GEMINI_PROMPT},
-      {inline_data:inline}]}],
-      generationConfig:{temperature:0}}),signal:AbortSignal.timeout?AbortSignal.timeout(90000):undefined});
+const GEMINI_OCR_PROMPT=`Sei il lettore OCR di TopoSolver. Ricevi una o più foto dello stesso esercizio di topografia (se più foto, sono pagine in ordine dello stesso esercizio: uniscile). Leggi TUTTO e restituisci SOLO JSON valido, senza markdown, con questa forma esatta:
+{"traccia":"trascrizione completa e fedele dell'esercizio, richiesta finale compresa","vertici":["A","E","B","F"],"dati":["XA=+2410,70","YA=-1074,36","α=76,1978 gon"],"incognite":["coordinate di C","area"],"avvisi":[]}
+Regole obbligatorie:
+- vertici: SOLO le lettere scritte nella traccia/figura, nell'ordine in cui la figura è nominata. Mai inventare o rinominare vertici: se sono AEBF, la lettera C non deve comparire da nessuna parte.
+- dati: una riga per ogni valore numerico assegnato: coordinate con segno (XA=..., YA=...), lati (AB=120 m, MN=7591,88 m), angoli con unità dopo OGNI valore (gon, °, rad; DMS come A=42°30'15"), azimut (Az=356,7064 gon), tabelle di triangolazione come "TRIANGOLO BAP: B1=50,10 gon A1=60,20 gon P1=89,60 gon" e lato noto "BASE AB=3517,00 m".
+- Pedici attaccati alla lettera: B2, C3, α1. Mai B=2, mai B=1=35,35.
+- Lettere greche sempre col simbolo α β γ δ ε θ φ ω, mai a parole, mai trasformate in vertici: γ resta γ, diventa angolo in C solo se l'esercizio lo dice.
+- Se l'unità è detta una volta sola ("angoli in gon"), scrivila dopo ogni angolo.
+- incognite: solo ciò che la richiesta finale chiede di calcolare, senza valori. Parole come area/superficie/calcola non sono dati.
+- Non risolvere, non inventare numeri: se un valore è illeggibile o ambiguo, mettilo in avvisi invece di indovinare.
+- Virgole decimali come nella foto, segni + e - conservati, niente LaTeX.`;
+async function geminiReadPhotos(files){
+  const parts=[{text:GEMINI_OCR_PROMPT}];
+  for(const f of files)parts.push({inline_data:await fileToInline(f)});
+  const res=await fetch(GEMINI_PROXY,{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({contents:[{parts}],
+      generationConfig:{temperature:0,responseMimeType:"application/json"}}),
+    signal:AbortSignal.timeout?AbortSignal.timeout(120000):undefined});
   if(!res.ok)throw new Error("Gemini API: errore "+res.status+".");
   const json=await res.json();
-  const text=(json.candidates?.[0]?.content?.parts||[]).map(x=>x.text||"").join("\n").trim();
-  if(!text)throw new Error("Gemini non ha restituito testo.");
-  return text;
-}
-async function readOnePhoto(file,label){
-  file=await ensureHeic(file);
-  setBusy(`Traduco ${label} in testo con Gemini…`);
-  try{
-    const gtext=await geminiReadPhoto(file);
-    if(gtext)return gtext;
-  }catch(gerr){setBusy(gerr.message+" Passo all'OCR locale…")}
-  if("TextDetector" in window){
-    try{
-      const bmp=await loadBitmap(file);
-      const blocks=await new TextDetector().detect(bmp);
-      const text=blocks.map(b=>b.rawValue).join("\n");
-      if(ocrScore(text,80)>60)return text;
-    }catch(err){}
-  }
-  if(!window.Tesseract)await new Promise((res,rej)=>{const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});
-  const variants=["adaptive","sharp","gray"];
-  let best="",bestScore=-1;
-  for(let i=0;i<variants.length;i++){
-    setBusy(`Leggo ${label}… lettura ${i+1} di ${variants.length}`);
-    const img=await photoVariant(file,variants[i]);
-    const {data}=await Tesseract.recognize(img,"ita+eng",{
-      tessedit_pageseg_mode:"6",preserve_interword_spaces:"1",
-      logger:msg=>{if(msg.status==="recognizing text")
-        setBusy(`Leggo ${label}… lettura ${i+1} di ${variants.length} (${Math.round(msg.progress*100)}%)`)}});
-    const sc=ocrScore(data.text,data.confidence);
-    if(sc>bestScore){bestScore=sc;best=data.text}
-    if(bestScore>170)break;
-  }
-  return best;
+  const text=(json.candidates?.[0]?.content?.parts||[]).map(x=>x.text||"").join("").trim();
+  if(!text)throw new Error("Gemini non ha restituito niente.");
+  try{return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g,""))}
+  catch(e){throw new Error("Gemini ha risposto in formato non valido, riprova con la foto più dritta e vicina.")}
 }
 $("photo").onchange=async e=>{
   const files=[...e.target.files].slice(0,4);if(!files.length)return;
   $("photoBtn").disabled=true;$("photoBtn").textContent="⏳ Lettura foto in corso…";
   try{
-    const parts=[];
-    for(let i=0;i<files.length;i++){
-      const label=files.length>1?`la foto ${i+1} di ${files.length}`:"la foto";
-      parts.push(await readOnePhoto(files[i],label));
-    }
-    $("trace").value=parts.join("\n").trim();
-    const report=extractData();
-    const photoLabel=files.length>1?files.length+" foto lette e unite in un'unica traccia":"Foto letta";
-    if(report&&report.notes.length){
-      $("status").innerHTML='<span class="error">'+esc(photoLabel)+". ATTENZIONE: "+esc(report.notes.join("; "))+".</span> Controlla la traccia e i dati estratti.";
-    }else{
-      $("status").innerHTML='<span class="ok">'+esc(photoLabel)+"; "+esc(report?report.angles+" angoli con unità riconosciuti":"estrazione completata")+". Controlla i dati e conferma.";
-    }
-  }catch(err){$("status").innerHTML='<span class="error">OCR non riuscito ('+esc(err.message||err)+'): controlla la connessione, prova una foto JPG/PNG o scrivi la traccia a mano.</span>'}
+    const ready=[];
+    for(const f of files)ready.push(await ensureHeic(f));
+    setBusy(files.length>1?`Gemini legge le ${files.length} foto insieme e ricava dati e incognite…`:"Gemini legge la foto e ricava dati e incognite…");
+    const out=await geminiReadPhotos(ready);
+    const dati=(Array.isArray(out.dati)?out.dati:[]).map(x=>String(x).trim()).filter(Boolean);
+    const inc=(Array.isArray(out.incognite)?out.incognite:[]).map(x=>String(x).trim()).filter(Boolean);
+    const avvisi=(Array.isArray(out.avvisi)?out.avvisi:[]).map(x=>String(x).trim()).filter(Boolean);
+    $("trace").value=String(out.traccia||"").trim();
+    if(dati.length){
+      const v=validateExtractedData(dati);
+      $("data").value=v.accepted.join("\n");
+      if(v.rejected.length)avvisi.push("righe non riconosciute: "+v.rejected.join(", "));
+    }else extractData();
+    if(inc.length)$("unknowns").value=inc.join("; ");
+    const label=files.length>1?files.length+" foto lette insieme da Gemini":"Foto letta da Gemini";
+    $("status").innerHTML=avvisi.length
+      ?'<span class="error">'+esc(label)+". ATTENZIONE: "+esc(avvisi.join("; "))+".</span> Controlla traccia, dati e incognite."
+      :'<span class="ok">'+esc(label)+": "+dati.length+" dati e "+inc.length+" incognite ricavati.</span> Controlla e conferma.";
+  }catch(err){$("status").innerHTML='<span class="error">Lettura Gemini non riuscita ('+esc(err.message||err)+'): controlla la connessione o scrivi la traccia a mano.</span>'}
   finally{$("photoBtn").disabled=false;$("photoBtn").textContent="Carica foto (OCR)";e.target.value=""}
 };
-
 
 function downloadBlob(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
 $("png").onclick=()=>{
