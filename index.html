@@ -878,7 +878,8 @@ function draw(){
     if(minY<0&&maxY>0)html+=`<text x="${X([maxX,0])-16}" y="${Y([0,0])-7}" font-weight="800" fill="${ink}">X</text>`;
     for(const poly of c.polygons||[]){
       const fill=stage(progress,.82,1),alpha=highlight===poly.name||highlight==="Perimetro"?.32:.2*fill;
-      if(alpha>0)html+=`<polygon points="${poly.vertices.map(p=>`${X(p)},${Y(p)}`).join(" ")}" fill="#1666b0" fill-opacity="${alpha}" stroke="#1666b0" stroke-width="2"/>`;
+      const vs=[...poly.vertices];if(vs.length>2){const cx=vs.reduce((t,p)=>t+p[0],0)/vs.length,cy=vs.reduce((t,p)=>t+p[1],0)/vs.length;vs.sort((a,b)=>Math.atan2(a[1]-cy,a[0]-cx)-Math.atan2(b[1]-cy,b[0]-cx))}
+      if(alpha>0)html+=`<polygon points="${vs.map(p=>`${X(p)},${Y(p)}`).join(" ")}" fill="#1666b0" fill-opacity="${alpha}" stroke="#1666b0" stroke-width="2"/>`;
     }
     const derived=new Set(c.derived||[]),initial=Object.keys(c.points).filter(n=>!derived.has(n));
     const visible=new Set();
