@@ -984,7 +984,7 @@ let aiRun=0;
 async function solveWithAI(reason){
   const trace=$("trace").value.trim(),data=$("data").value.trim(),run=++aiRun;
   const stale=()=>run!==aiRun||trace!==$("trace").value.trim()||data!==$("data").value.trim();
-  constructionCase=null;autoResults=[];$("solution").innerHTML="";$("table").innerHTML="";draw();
+  const prevCase=constructionCase,prevResults=autoResults;
   if(!trace){$("status").innerHTML='<span class="error">Per risolvere con Gemini scrivi la traccia completa.</span>';return}
   setBusy("Gemini sta risolvendo l’esercizio…");
   const rule="\nPuò essere qualsiasi problema di topografia (rilievo, livellazione, aree e loro divisione, curve, volumi, spianamenti...). Rispondi a TUTTE le richieste della traccia. Se non serve o non si può disegnare, lascia \"costruzione\" vuota. Se i dati non bastano o la traccia è ambigua, NON inventare valori: metti \"metodo\":\"DATI INSUFFICIENTI\" e spiega in \"verifica\" cosa manca.";
@@ -1008,6 +1008,7 @@ async function solveWithAI(reason){
     catch(e){c={points:{},lines:[],circles:[],polygons:[],derived:[],results:plan.risultati,
       steps:(plan.passaggi||[]).map(p=>`PASSAGGIO — ${p.titolo||"calcolo"}\nPerché possiamo farlo: ${p.perche||""}\nFormula base: ${p.formula||""}\nSostituzione: ${p.sostituzione||""}\nRisultato: ${p.risultato||""}`)}}
     const warning=agree?"Due calcoli di Gemini coincidono. Non è una verifica di TopoSolver: ricontrolla i passaggi.":"ATTENZIONE: il controllo non conferma questi risultati. Non considerarli corretti senza rifare i calcoli.";
+    if(!Object.keys(c.points||{}).length){const old=prevCase||prevResults.flatMap(r=>r.cases)[0];if(old){c.points=old.points;c.lines=old.lines;c.circles=old.circles;c.polygons=old.polygons}}
     constructionCase={...c,summary:["Metodo: Gemini (intelligenza artificiale)",plan.metodo||"",warning,"Risultati:",...c.results]};
     $("filter").innerHTML="<option>Solo Gemini</option>";$("filter").disabled=false;
     $("status").innerHTML=`<span class="${agree?"ok":"error"}">${esc(warning)}</span>`;
