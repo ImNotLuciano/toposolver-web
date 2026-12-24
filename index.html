@@ -7804,8 +7804,8 @@ function solveAmbiguousGreekDistance(trace){
     const names=[U,V,K,L];
     const lines=[[U,V],[K,L],[K,U],[K,V],[L,U],[L,V]].map(([p,q])=>({name:p+q,p1:points[p],p2:points[q]}));
     const schema=forward
-      ?`α = ${U}${K}${L}, α1 = ${V}${K}${L}, β = ${K}${L}${U}, β1 = ${K}${L}${V} (stazioni in ${K} e ${L})`
-      :`α = ${K}${U}${V}, α1 = ${L}${U}${V}, β = ${U}${V}${K}, β1 = ${U}${V}${L} (stazioni in ${U} e ${V})`;
+      ?`α = ${U}${K}${L}, α1 = ${V}${K}${L}, β = ${K}${L}${U}, β1 = ${K}${L}${V} (stazioni: ${K}, ${L})`
+      :`α = ${K}${U}${V}, α1 = ${L}${U}${V}, β = ${U}${V}${K}, β1 = ${U}${V}${L} (stazioni: ${U}, ${V})`;
     const method=forward?"Schema 1 — doppia intersezione in avanti":"Schema 2 — Hansen (doppia intersezione inversa)";
     const steps=[
       `PASSAGGIO — DA VERIFICARE: schema angoli ambiguo\nPerché possiamo farlo: la notazione α, α1, β, β1 senza vertici dichiarati è usata sia per la doppia intersezione in avanti sia per il problema di Hansen; i due schemi danno risultati diversi, quindi non scelgo in silenzio.\nFormula base: rapporto di forma k dai quattro angoli\nSostituzione: ${schema}\nRisultato: schema da confermare prima di usare il valore finale`,
@@ -9865,7 +9865,7 @@ function translateAll(){
   const lang=window.__lang||"it";
   const pairs=lang==="it"?[]:(PHRASES[lang]||[]);
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>{
-    const p=n.parentElement;if(!p||["TEXTAREA","INPUT","SCRIPT","STYLE"].includes(p.tagName))return NodeFilter.FILTER_REJECT;
+    const p=n.parentElement;if(!p||["TEXTAREA","INPUT","SCRIPT","STYLE"].includes(p.tagName)||p.closest("#funFact"))return NodeFilter.FILTER_REJECT;
     return NodeFilter.FILTER_ACCEPT}});
   const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
   for(const n of nodes){
@@ -9880,7 +9880,7 @@ function translateAll(){
 const __obs=new MutationObserver(()=>{__obs.disconnect();translateAll();__obs.observe(document.body,{childList:true,subtree:true,characterData:true})});
 __obs.observe(document.body,{childList:true,subtree:true,characterData:true});
 const __origSetLang=setLang;
-setLang=function(lang){__origSetLang(lang);translateAll();if(typeof translateAttrs==="function")translateAttrs();};
+setLang=function(lang){__origSetLang(lang);translateAll();if(typeof translateAttrs==="function")translateAttrs();if(window.__resetFunFact)window.__resetFunFact();};
 document.querySelectorAll("#langRow button").forEach(b=>b.onclick=()=>setLang(b.dataset.lang));
 translateAll();
 
@@ -12455,6 +12455,67 @@ PHRASES.ro.push(
 [", asse x verso",", axa x spre"],[", asse y verso",", axa y spre"],
 ["; ogni dato (lato, angolo, area, semiperimetro, somma/differenza di lati, raggio, altezza, mediana, parallelismo) diventa un'equazione nelle coordinate dei vertici","; fiecare dată (latură, unghi, arie, semiperimetru, sumă/diferență de laturi, rază, înălțime, mediană, paralelism) devine o ecuație în coordonatele vârfurilor"]
 );
+
+PHRASES.en.push(
+["DA VERIFICARE: schema angoli ambiguo","TO VERIFY: ambiguous angle scheme"],
+["DA VERIFICARE","TO VERIFY"],
+["Risoluzione automatica completata","Automatic solving complete"],
+["Metodi applicabili:","Applicable methods:"],
+["Vista selezionata:","Selected view:"],
+["Non applicabili:","Not applicable:"],
+["nessuno","none"],
+["Soluzione ","Solution "],
+["la notazione α, α1, β, β1 senza vertici dichiarati è usata sia per la doppia intersezione in avanti sia per il problema di Hansen; i due schemi danno risultati diversi, quindi non scelgo in silenzio","the notation α, α1, β, β1 without declared vertices is used both for double forward intersection and for Hansen's problem; the two schemes give different results, so I do not choose silently"],
+["rapporto di forma k dai quattro angoli","shape ratio k from the four angles"],
+["schema da confermare prima di usare il valore finale","scheme to confirm before using the final value"],
+["nei due triangoli il teorema dei seni lega i lati alla base; Carnot chiude la figura","in the two triangles the law of sines links the sides to the base; the law of cosines closes the figure"],
+["stazioni in","stations at"],
+["confronta i due schemi nel filtro prima di usare il risultato","compare the two schemes in the filter before using the result"],
+["la base nota è","the known base is"],
+["è il lato corrispondente ingrandito del fattore k","is the corresponding side scaled by factor k"],
+["è il lato corrispondente ingrandito del fattore k rispetto a","is the corresponding side scaled by factor k relative to"]
+);
+PHRASES.ro.push(
+["DA VERIFICARE: schema angoli ambiguo","DE VERIFICAT: schemă de unghiuri ambiguă"],
+["DA VERIFICARE","DE VERIFICAT"],
+["Risoluzione automatica completata","Rezolvare automată completă"],
+["Metodi applicabili:","Metode aplicabile:"],
+["Vista selezionata:","Vedere selectată:"],
+["Non applicabili:","Neaplicabile:"],
+["nessuno","niciuna"],
+["Soluzione ","Soluția "],
+["la notazione α, α1, β, β1 senza vertici dichiarati è usata sia per la doppia intersezione in avanti sia per il problema di Hansen; i due schemi danno risultati diversi, quindi non scelgo in silenzio","notația α, α1, β, β1 fără vârfuri declarate este folosită atât pentru intersecția dublă înainte, cât și pentru problema Hansen; cele două scheme dau rezultate diferite, deci nu aleg în tăcere"],
+["rapporto di forma k dai quattro angoli","raport de formă k din cele patru unghiuri"],
+["schema da confermare prima di usare il valore finale","schemă de confirmat înainte de folosirea valorii finale"],
+["nei due triangoli il teorema dei seni lega i lati alla base; Carnot chiude la figura","în cele două triunghiuri teorema sinusurilor leagă laturile de bază; teorema cosinusului închide figura"],
+["stazioni in","stații în"],
+["confronta i due schemi nel filtro prima di usare il risultato","compară cele două scheme în filtru înainte de folosirea rezultatului"],
+["la base nota è","baza cunoscută este"],
+["è il lato corrispondente ingrandito del fattore k","este latura corespunzătoare mărită cu factorul k"],
+["è il lato corrispondente ingrandito del fattore k rispetto a","este latura corespunzătoare mărită cu factorul k față de"]
+);
+PHRASES.en.sort((a,b)=>b[0].length-a[0].length);
+PHRASES.ro.sort((a,b)=>b[0].length-a[0].length);
+
+PHRASES.en.push(
+["DA VERIFICARE — schema angoli ambiguo: la notazione α, α1, β, β1 ammette due schemi con risultati diversi. Confrontali nel filtro e scegli quello coerente con figura/stazioni; non considero confermato nessuno dei due.","TO VERIFY — ambiguous angle scheme: the notation α, α1, β, β1 allows two schemes with different results. Compare them in the filter and choose the one consistent with the figure/stations; I consider neither confirmed."],
+[" la notazione α, α1, β, β1 senza vertici dichiarati è usata sia per la doppia intersezione in avanti sia per il problema di Hansen; i due schemi danno risultati diversi, quindi non scelgo in silenzio"," the notation α, α1, β, β1 without declared vertices is used both for double forward intersection and for Hansen's problem; the two schemes give different results, so I do not choose silently"],
+[" nei due triangoli il teorema dei seni lega i lati alla base; Carnot chiude la figura"," in the two triangles the law of sines links the sides to the base; the law of cosines closes the figure"],
+["rapporto di forma k","shape ratio k"],
+[" la base nota CD è il lato corrispondente ingrandito del fattore k rispetto a AB"," the known base CD is the corresponding side scaled by factor k relative to AB"],
+[" la base nota è CD e AB è il lato corrispondente ingrandito del fattore k"," the known base is CD and AB is the corresponding side scaled by factor k"]
+);
+PHRASES.ro.push(
+["DA VERIFICARE — schema angoli ambiguo: la notazione α, α1, β, β1 ammette due schemi con risultati diversi. Confrontali nel filtro e scegli quello coerente con figura/stazioni; non considero confermato nessuno dei due.","DE VERIFICAT — schemă de unghiuri ambiguă: notația α, α1, β, β1 permite două scheme cu rezultate diferite. Compară-le în filtru și alege-o pe cea coerentă cu figura/stațiile; nu consider niciuna confirmată."],
+[" la notazione α, α1, β, β1 senza vertici dichiarati è usata sia per la doppia intersezione in avanti sia per il problema di Hansen; i due schemi danno risultati diversi, quindi non scelgo in silenzio"," notația α, α1, β, β1 fără vârfuri declarate este folosită atât pentru intersecția dublă înainte, cât și pentru problema Hansen; cele două scheme dau rezultate diferite, deci nu aleg în tăcere"],
+[" nei due triangoli il teorema dei seni lega i lati alla base; Carnot chiude la figura"," în cele două triunghiuri teorema sinusurilor leagă laturile de bază; teorema cosinusului închide figura"],
+["rapporto di forma k","raport de formă k"],
+[" la base nota CD è il lato corrispondente ingrandito del fattore k rispetto a AB"," baza cunoscută CD este latura corespunzătoare mărită cu factorul k față de AB"],
+[" la base nota è CD e AB è il lato corrispondente ingrandito del fattore k"," baza cunoscută este CD și AB este latura corespunzătoare mărită cu factorul k"]
+);
+
+PHRASES.en.push(["stazioni:","stations:"]);
+PHRASES.ro.push(["stazioni:","stații:"]);
 const __attrOrig=new WeakMap();
 function translateAttrs(){const lang=window.__lang||"it";const pairs=lang==="it"?[]:(PHRASES[lang]||[]);
  document.querySelectorAll("[title],[aria-label],[placeholder]").forEach(el=>{
@@ -12479,6 +12540,7 @@ __trEngines={};__trCache.clear();translateAttrs();translateAll();
  ro:["200 gon = 180°: cercul centezimal are 400 gon.","Azimutul se măsoară de la Nord, în sens orar.","Eratostene a măsurat Pământul cu un băț și o umbră.","Teodolitul măsoară unghiuri la secundă de arc.","Gauss a inventat cele mai mici pătrate pentru triangulații.","Suma unghiurilor unui triunghi plan este 200 gon.","Ceasurile GPS sunt corectate pentru relativitate.","Nivelmentul precis se închide la milimetru.","Formula lui Gauss dă aria din vârfuri.","Teorema cosinusului leagă laturile și unghiul cuprins."]};
  const el=document.getElementById("funFact");if(!el)return;
  let i=0,pos=0,del=false;
+ window.__resetFunFact=()=>{pos=0;del=false;el.textContent=""};
  function tick(){
    const list=FACTS[window.__lang||"it"]||FACTS.it,text=list[i%list.length];
    pos+=del?-1:1;el.textContent=text.slice(0,pos);
