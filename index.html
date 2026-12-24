@@ -973,6 +973,10 @@ $("solve").onclick=()=>{
     }else if(/\b(segment|line|ray|circle|midpoint|perpendicular|intersection|area|polygon_area)\s*\(/i.test(source)||/^\s*[A-Za-z]\w*\s*=\s*\(/m.test(source)){
       constructionCase=solveConstruction(source);
       $("filter").innerHTML="<option>Solo Intersezioni geometriche</option>";$("filter").disabled=false;
+    }else if(declaredVertices($("trace").value).length>3){
+      const c=solvePolygon(source);
+      autoResults=[{method:"Poligono "+declaredVertices($("trace").value).join(""),cases:[c],error:""}];
+      $("filter").innerHTML="<option>Solo Poligono</option>";$("filter").disabled=false;
     }else{
       const names=triangleNames(source);
       autoResults=solveAll(parseNumeric(toInternal(source,names)));
@@ -982,7 +986,7 @@ $("solve").onclick=()=>{
       $("filter").innerHTML=ok.length?`<option>Tutti i metodi applicabili</option>`+ok.map(r=>`<option>Solo ${esc(r.method)}</option>`).join(""):"<option>Nessun metodo applicabile</option>";
       $("filter").disabled=!ok.length;
     }
-    const vv=(()=>{try{return parseNumeric(autoResults.length&&!/TRIANGOLO/i.test(source)?toInternal(source,triangleNames(source)):source)}catch(e){return{}}})();
+    const vv=(()=>{try{return parseNumeric(autoResults.length&&!/TRIANGOLO/i.test(source)&&declaredVertices($("trace").value).length<=3?toInternal(source,triangleNames(source)):source)}catch(e){return{}}})();
     if("A"in vv&&"B"in vv&&"C"in vv&&Math.abs(vv.A+vv.B+vv.C-180)>1e-9)
       $("status").innerHTML='<span class="ok">Somma angoli '+(vv.A+vv.B+vv.C).toFixed(4).replace(".",",")+'° = '+((vv.A+vv.B+vv.C)*200/180).toFixed(4).replace(".",",")+' gon ≠ 200 gon: li ho compensati (tabella angoli compensati nello svolgimento e nei risultati) e ho calcolato con gli angoli compensati.</span>';
     else $("status").innerHTML='<span class="ok">Risoluzione automatica completata.</span> Ora scegli cosa mostrare.';
@@ -1066,6 +1070,56 @@ function vertexProblems(data,trace){
     if(b.length)out.push(`«${row.trim()}» usa ${b.join(", ")}, non dichiarato (vertici: ${decl.join("")})`);
   }
   return uniq(out);
+}
+// Poligono con più di 3 vertici (es. AEBF): lati e angoli interni, o coordinate
+function solvePolygon(source){
+  const verts=declaredVertices($("trace").value);
+  if(verts.length<4)throw new Error("Servono almeno quattro vertici dichiarati nella traccia.");
+  const sides={},angles={};
+  for(const m of source.matchAll(/\b([A-Z]{2})\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m\b/g))sides[m[1]]=parseFloat(m[2].replace(",","."));
+  for(const a of angleEntries(source,currentAngleUnit()))if(verts.includes(a.vertex)&&!a.sub)angles[a.vertex]=a.degrees;
+  const side=(a,b)=>sides[a+b]??sides[b+a];
+  const n=verts.length,pts={};let steps=[],results=[];
+  // Coordinate già note?
+  const coords={};for(const m of source.matchAll(/\b([XY])_?([A-Z])\s*=\s*([+-]?\d+(?:[.,]\d+)?)/g))(coords[m[2]]=coords[m[2]]||{})[m[1]]=parseFloat(m[3].replace(",","."));
+  if(verts.every(v=>coords[v]&&"X"in coords[v]&&"Y"in coords[v])){
+    verts.forEach(v=>pts[v]=[coords[v].X,coords[v].Y]);
+    steps.push(`PASSAGGIO — vertici ${verts.join("")} dalle coordinate\nPerché possiamo farlo: conosciamo le coordinate di tutti i vertici, nell'ordine ${verts.join("-")}.\nRisultato: ${verts.map(v=>`${v} = (${fmt(pts[v][0])}; ${fmt(pts[v][1])}) m`).join("; ")}`);
+  }else{
+    // Costruzione da lati e angoli interni: primo lato sull'asse X, poi svolta esterna a ogni vertice
+    const missing=[];
+    for(let i=0;i<n-1;i++)if(side(verts[i],verts[i+1])===undefined)missing.push(verts[i]+verts[i+1]);
+    for(let i=1;i<n-1;i++)if(angles[verts[i]]===undefined)missing.push("angolo in "+verts[i]);
+    if(missing.length)throw new Error("Per costruire il poligono "+verts.join("")+" mancano: "+missing.join(", ")+". Controlla i dati estratti.");
+    pts[verts[0]]=[0,0];let dir=0;
+    pts[verts[1]]=[side(verts[0],verts[1]),0];
+    steps.push(`PASSAGGIO — costruzione del poligono ${verts.join("")}\nPerché possiamo farlo: conosciamo i lati e gli angoli interni; pongo ${verts[0]}${verts[1]} sull'asse X e a ogni vertice svolta di 180° meno l'angolo interno.\nFormula base: direzione nuova = direzione precedente + (180° − angolo interno); vertice nuovo = vertice + lato·(cos direzione, sen direzione)`);
+    for(let i=1;i<n-1;i++){
+      dir+=180-angles[verts[i]];
+      const L=side(verts[i],verts[i+1]),p=pts[verts[i]];
+      pts[verts[i+1]]=[p[0]+L*Math.cos(dir*Math.PI/180),p[1]+L*Math.sin(dir*Math.PI/180)];
+      steps.push(`Vertice ${verts[i+1]}: direzione ${fmt(dir)}°, lato ${verts[i]}${verts[i+1]} = ${fmt(L)} m → ${verts[i+1]} = (${fmt(pts[verts[i+1]][0])}; ${fmt(pts[verts[i+1]][1])}) m`);
+    }
+    const close=Math.hypot(pts[verts[n-1]][0]-pts[verts[0]][0],pts[verts[n-1]][1]-pts[verts[0]][1]);
+    const given=side(verts[n-1],verts[0]);
+    steps.push(`PASSAGGIO — verifica di chiusura\nFormula base: lato di chiusura ${verts[n-1]}${verts[0]} = √((ΔX)²+(ΔY)²)\nRisultato: ${verts[n-1]}${verts[0]} calcolato = ${fmt(close)} m${given!==undefined?`; dato = ${fmt(given)} m; scarto = ${fmt(Math.abs(close-given))} m`:""}`);
+    if(given!==undefined&&Math.abs(close-given)>0.05)steps.push("Attenzione: lo scarto di chiusura è grande, controlla lati e angoli letti.");
+  }
+  let per=0;const lines=[];
+  for(let i=0;i<n;i++){const a=verts[i],b=verts[(i+1)%n],L=Math.hypot(pts[b][0]-pts[a][0],pts[b][1]-pts[a][1]);per+=L;
+    lines.push({name:a+b,p1:pts[a],p2:pts[b]});results.push(`${a}${b} = ${fmt(L)} m`)}
+  let area2=0;for(let i=0;i<n;i++){const a=pts[verts[i]],b=pts[verts[(i+1)%n]];area2+=a[0]*b[1]-b[0]*a[1]}
+  const area=Math.abs(area2)/2;
+  steps.push(`PASSAGGIO — perimetro e superficie ${verts.join("")}\nPerché possiamo farlo: conosciamo tutti i vertici in ordine.\nFormula base: S = |Σ (Xᵢ·Yᵢ₊₁ − Xᵢ₊₁·Yᵢ)| / 2 (formula di Gauss)\nRisultato: perimetro = ${fmt(per)} m; S = ${fmt(area)} m²`);
+  results.push(`Perimetro = ${fmt(per)} m`,`S = ${fmt(area)} m²`);
+  if(/diagonal|intersez/i.test($("trace").value)&&n===4){
+    const d1=Math.hypot(pts[verts[2]][0]-pts[verts[0]][0],pts[verts[2]][1]-pts[verts[0]][1]);
+    const d2=Math.hypot(pts[verts[3]][0]-pts[verts[1]][0],pts[verts[3]][1]-pts[verts[1]][1]);
+    lines.push({name:verts[0]+verts[2],p1:pts[verts[0]],p2:pts[verts[2]]},{name:verts[1]+verts[3],p1:pts[verts[1]],p2:pts[verts[3]]});
+    results.push(`${verts[0]}${verts[2]} = ${fmt(d1)} m`,`${verts[1]}${verts[3]} = ${fmt(d2)} m`);
+  }
+  return {kind:"polygon",points:pts,lines,circles:[],polygons:[{name:verts.join(""),labels:verts,vertices:verts.map(v=>pts[v])}],derived:[],steps,results,
+    summary:[`Poligono ${verts.join("")}`,`Perimetro = ${fmt(per)} m`,`S = ${fmt(area)} m²`]};
 }
 // Il motore triangolo lavora su ABC: traduco i nomi veri in ingresso e di nuovo in uscita
 function triangleNames(source){
