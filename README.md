@@ -35,3 +35,7 @@ Pure HTML/CSS/JS in a single page, hosted free on GitHub Pages. Photo reading an
 ---
 
 Made with ❤️ and a lot of gon angles (200 gon = 180°, never forget). 🔺
+
+## © License
+
+Copyright © 2026 Luciano (ImNotLuciano). All rights reserved — see [LICENSE](LICENSE). Viewing and personal educational use of the live site are permitted; copying or republishing the code is not.
