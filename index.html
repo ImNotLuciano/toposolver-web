@@ -131,7 +131,7 @@ Promise.race([font,new Promise(r=>setTimeout(r,1500))]).then(()=>{
   const d=Math.min(devicePixelRatio||1,2),W=innerWidth,H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.scale(d,d);
   ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="100px Qwigley,cursive";
   const size=Math.min(100*W*.86/ctx.measureText("TopoSolver").width,H*.42,260);
-  ctx.font=size+"px Qwigley,cursive";const bs=getComputedStyle(document.body);if(bs.backgroundImage!=="none"||bs.backgroundColor!=="rgba(0, 0, 0, 0)"){bg.style.backgroundImage=bs.backgroundImage;bg.style.backgroundColor=bs.backgroundColor==="rgba(0, 0, 0, 0)"?getComputedStyle(document.documentElement).getPropertyValue("--ink").trim()==="#17202a"?"#f8faff":"#0f172a":bs.backgroundColor}const h1=document.querySelector("h1");ctx.fillStyle=h1?getComputedStyle(h1).color:"#4f46e5";ctx.fillText("TopoSolver",W/2,H/2);
+  ctx.font=size+"px Qwigley,cursive";const bs=getComputedStyle(document.body);if(bs.backgroundImage!=="none"||bs.backgroundColor!=="rgba(0, 0, 0, 0)"){bg.style.backgroundImage=bs.backgroundImage;bg.style.backgroundColor=bs.backgroundColor==="rgba(0, 0, 0, 0)"?getComputedStyle(document.documentElement).getPropertyValue("--ink").trim()==="#17202a"?"#f8faff":"#0f172a":bs.backgroundColor}ctx.fillStyle=document.body.classList.contains("dark")?"#ffffff":"#000000";ctx.fillText("TopoSolver",W/2,H/2);
   const px=ctx.getImageData(0,0,cv.width,cv.height).data;let pts=[];
   const step=Math.max(2,Math.round(1.6*d));
   for(let y=0;y<cv.height;y+=step)for(let x=0;x<cv.width;x+=step)if(px[(y*cv.width+x)*4+3]>110)pts.push([x/d,y/d]);
