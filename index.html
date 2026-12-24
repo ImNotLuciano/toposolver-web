@@ -1144,7 +1144,368 @@ function bookCase(method,steps,results,points={},lines=[],polygons=[]){
   return {kind:"book",method,steps,results,points,lines,circles:[],polygons,derived:[],
     summary:["Metodo: "+method,...results]};
 }
+// v91 — Risolutore a vincoli: triangolo ABC (3 dati) e quadrilatero ABCD (5 dati)
+function solveConstraints(trace){
+  let t=normalizeBook(trace).replace(/[’′]/g,"'").replace(/[”″]/g,'"');
+  const quad=/\bABCD\b/.test(t),tri=!quad&&/\bABC\b/.test(t);
+  const trap=quad&&/trapezi/i.test(t);
+  if(trap&&/bas[ei](?:\s+(?:maggiore|minore))?\s+(BC|AD|DA)\b|somma delle basi/i.test(t))return null;
+  if(!(quad||tri)||/divi[ds]|diagonal|prolung|punto\s+[E-Z]\b/i.test(t))return null;
+  const V=quad?"ABCD":"ABC",n=V.length,num=s=>parseFloat(s.replace(",",".")),data=[],seen=new Set();
+  const G={"α":"A","β":"B","γ":"C","δ":"D"},low=quad?{a:"AB",b:"BC",c:"CD",d:"DA"}:{a:"BC",b:"CA",c:"AB"};
+  const side=s=>s.length===1?low[s]:s;
+  const add=(type,key,val,label)=>{const k=type+key;if(!seen.has(k)){seen.add(k);data.push({type,key,val,label})}};
+  const N="(\\d+(?:[.,]\\d+)?)",NOTLET="(?<![A-Za-zÀ-ÿ_])";
+  const each=(re,fn)=>{t=t.replace(new RegExp(re,"g"),(...m)=>{fn(m);return " "})};
+  let gon=false;
+  // angoli
+  each(NOTLET+"(?:angolo\\s+(?:in\\s+)?)?([αβγδ]|[A-D]{3}|[A-D])\\s*=\\s*(?:"+N+"\\s*gon|(\\d+)°\\s*(?:(\\d+)')?\\s*(?:(\\d+(?:[.,]\\d+)?)\")?|"+N+"\\s*°)",m=>{
+    const k=G[m[1]]||(m[1].length===3?m[1][1]:m[1]);if(!V.includes(k))return;
+    let deg;if(m[2]){deg=num(m[2])*0.9;gon=true}else if(m[3])deg=+m[3]+(+m[4]||0)/60+(m[5]?num(m[5]):0)/3600;else deg=num(m[6]);
+    add("ang",k,deg,`${k} = ${m[0].split("=")[1].trim()}`)});
+  // somme e differenze di lati
+  each(NOTLET+"([abcd]|[A-D]{2})\\s*([+\\-−–])\\s*([abcd]|[A-D]{2})\\)?\\s*=\\s*"+N,m=>{
+    const p=side(m[1]),q=side(m[3]),s=m[2]==="+"?1:-1;if(p&&q)add("comb",p+m[2]+q,[p,q,s,num(m[4])],`${p} ${s>0?"+":"−"} ${q} = ${m[4]} m`)});
+  each(NOTLET+"(?:S|[Aa]rea)\\s*=\\s*"+N,m=>add("area","S",num(m[1]),`S = ${m[1]} m²`));
+  each(NOTLET+"(?:p|semiperimetro(?:\\s+p)?)\\s*=\\s*"+N,m=>add("p","p",num(m[1]),`p = ${m[1]} m`));
+  if(tri){
+    each(NOTLET+"([hm])_?([abc])\\s*=\\s*"+N,m=>add(m[1],m[2].toUpperCase(),num(m[3]),`${m[1]}${m[2]} = ${m[3]} m`));
+    each(NOTLET+"([rR])\\s*=\\s*"+N,m=>add(m[1]==="r"?"rin":"rci",m[1],num(m[2]),`${m[1]} = ${m[2]} m`));
+  }
+  each(NOTLET+"(?:lato\\s+)?([A-D]{2}|[abcd])\\s*=\\s*"+N+"(?:\\s*m\\b)?",m=>{const s=side(m[1]);if(s)add("len",[...s].sort().join(""),num(m[2]),`${s} = ${m[2]} m`)});
+  if(trap){
+    each(NOTLET+"(?:h|altezza)\\s*=\\s*"+N,m=>add("alt","h",num(m[1]),`h = ${m[1]} m`));
+    add("par","AB",0,"AB ∥ CD (trapezio)");
+    if(/trapezio\s+rettangolo/i.test(t)){const k=/obliquo\s+(AD|DA)\b|altezza\s+(BC|CB)\b/i.test(t)?"B":"A";add("ang",k,90,`${k} = 90° (trapezio rettangolo)`)}
+    if(/trapezio\s+isoscele/i.test(t))add("iso","AD",0,"AD = BC (trapezio isoscele)");
+  }
+  const lens=data.filter(d=>d.type!=="ang");
+  if(data.length<2*n-3||!lens.length)return null;
+  // i triangoli con tre dati ordinari restano ai metodi didattici (Carnot, seni)
+  if(tri&&data.every(d=>d.type==="len"||d.type==="ang"))return null;
+  const L=Math.max(...lens.map(d=>d.type==="par"||d.type==="iso"?0:d.type==="area"?Math.sqrt(d.val):d.type==="comb"?Math.abs(d.val[3]):d.val),1);
+  const pts=x=>{const P=[[0,0],[x[0],0]];for(let i=1;i<x.length;i+=2)P.push([x[i],x[i+1]]);return P};
+  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const measure=P=>{
+    const at=c=>P[V.indexOf(c)],len=s=>dist(at(s[0]),at(s[1]));
+    const area=P.reduce((s,p,i)=>s+p[0]*P[(i+1)%n][1]-P[(i+1)%n][0]*p[1],0)/2;
+    const per=P.reduce((s,p,i)=>s+dist(p,P[(i+1)%n]),0);
+    const ang=c=>{const i=V.indexOf(c),o=P[i],u=P[(i+1)%n],w=P[(i+n-1)%n];
+      let a=Math.atan2(w[1]-o[1],w[0]-o[0])-Math.atan2(u[1]-o[1],u[0]-o[0]);return ((a*180/Math.PI)%360+360)%360};
+    return {len,area,per,ang};
+  };
+  const res=x=>{const M=measure(pts(x));return data.map(d=>{
+    if(d.type==="ang")return ((M.ang(d.key)-d.val+540)%360-180)*Math.PI/180;
+    if(d.type==="par"){const P=pts(x);return ((P[1][0]-P[0][0])*(P[3][1]-P[2][1])-(P[1][1]-P[0][1])*(P[3][0]-P[2][0]))/(L*L)}
+    if(d.type==="iso")return (M.len("AD")-M.len("BC"))/L;
+    if(d.type==="alt")return (pts(x)[3][1]-d.val)/L;
+    if(d.type==="len")return (M.len(d.key)-d.val)/L;
+    if(d.type==="comb")return (M.len(d.val[0])+d.val[2]*M.len(d.val[1])-d.val[3])/L;
+    if(d.type==="area")return (M.area-d.val)/(L*L);
+    if(d.type==="p")return (M.per/2-d.val)/L;
+    const opp={A:"BC",B:"CA",C:"AB"}[d.key];
+    if(d.type==="h")return (2*M.area/M.len(opp)-d.val)/L;
+    if(d.type==="m"){const [y,z]=["BC","CA","AB"].filter(s=>s!==opp).map(M.len);return (Math.sqrt(Math.max(0,2*y*y+2*z*z-M.len(opp)**2))/2-d.val)/L}
+    if(d.type==="rin")return (2*M.area/M.per-d.val)/L;
+    return (M.len("AB")*M.len("BC")*M.len("CA")/(4*M.area)-d.val)/L;
+  })};
+  const cost=r=>r.reduce((s,v)=>s+v*v,0);
+  const linsolve=(A,b)=>{const m=b.length;for(let i=0;i<m;i++){let p=i;for(let k=i+1;k<m;k++)if(Math.abs(A[k][i])>Math.abs(A[p][i]))p=k;
+      [A[i],A[p]]=[A[p],A[i]];[b[i],b[p]]=[b[p],b[i]];for(let k=i+1;k<m;k++){const f=A[k][i]/A[i][i];for(let j=i;j<m;j++)A[k][j]-=f*A[i][j];b[k]-=f*b[i]}}
+    for(let i=m-1;i>=0;i--){for(let j=i+1;j<m;j++)b[i]-=A[i][j]*b[j];b[i]/=A[i][i]}return b};
+  const crosses=(a,b,c,d)=>{const o=(p,q,r)=>Math.sign((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]));return o(a,b,c)!==o(a,b,d)&&o(c,d,a)!==o(c,d,b)};
+  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const m=2*n-3,sols=[];
+  for(let start=0;start<250;start++){
+    let x=Array.from({length:m},(_,i)=>i===0?L*(0.2+1.8*rnd()):L*(i%2?-1.5+3.5*rnd():-0.5+2.5*rnd())),r=res(x),c=cost(r),lam=1e-3;
+    for(let it=0;it<80&&c>1e-22&&lam<1e8;it++){
+      const J=x.map((_,j)=>{const y=[...x];y[j]+=1e-7*L;return res(y).map((v,i)=>(v-r[i])/(1e-7*L))});
+      const A=J.map((a,i)=>J.map((b,j)=>a.reduce((s,v,k)=>s+v*b[k],0)*(i===j?1+lam:1)+(i===j?1e-18:0)));
+      const step=linsolve(A,J.map(a=>-a.reduce((s,v,k)=>s+v*r[k],0))),y=x.map((v,i)=>v+step[i]),ry=res(y),cy=cost(ry);
+      if(cy<c){x=y;r=ry;c=cy;lam/=10}else lam*=10;
+    }
+    if(!(c<1e-14)||x[0]<=0)continue;
+    const P=pts(x),M=measure(P);
+    if(trap&&/maggiore\s+AB|minore\s+(CD|DC)/i.test(t)&&M.len("CD")>M.len("AB"))continue;
+    if(M.area<=1e-6*L*L||(n===4&&(crosses(P[0],P[1],P[2],P[3])||crosses(P[1],P[2],P[3],P[0]))))continue;
+    if(P.some((p,i)=>dist(p,P[(i+1)%n])<1e-4*L))continue;
+    if(!sols.some(s=>s.every((p,i)=>dist(p,P[i])<1e-3*L)))sols.push(P);
+  }
+  if(!sols.length||sols.length>4)return null;
+  const convex=P=>[...V].every(c=>measure(P).ang(c)<180);
+  sols.sort((a,b)=>convex(b)-convex(a));
+  const angTxt=a=>gon?`${fmt(a/0.9)} gon`:dms(a);
+  const results=[],steps=[`PASSAGGIO — dati e condizioni\nDati: ${data.map(d=>d.label).join("; ")}\nMetodo: pongo A nell'origine e AB sull'asse x; ogni dato diventa un'equazione nelle coordinate dei vertici. Il sistema è risolto numericamente (soluzione per vincoli, non la scomposizione Carnot/seni del libro).\nSoluzioni trovate: ${sols.length}`];
+  sols.forEach((P,k)=>{const M=measure(P),pre=sols.length>1?`Soluzione ${k+1}: `:"";
+    const out=[...[...V].map((c,i)=>{const s=c+V[(i+1)%n];return `${s} = ${fmt(M.len(s))} m`}),
+      ...[...V].map(c=>`${c} = ${angTxt(M.ang(c))}`),...(n===4?[`AC = ${fmt(M.len("AC"))} m`,`BD = ${fmt(M.len("BD"))} m`]:[]),
+      `Area = ${fmt(M.area)} m²`,`Perimetro = ${fmt(M.per)} m`];
+    results.push(...out.map(s=>pre+s));
+    steps.push(`PASSAGGIO — ${pre||"soluzione: "}vertici e verifica\nCoordinate: ${[...V].map((c,i)=>`${c} (${fmt(P[i][0])}; ${fmt(P[i][1])})`).join("; ")}\nRisultato: ${out.join("; ")}\nVerifica: somma angoli = ${angTxt([...V].reduce((s,c)=>s+M.ang(c),0))}; tutti i dati risultano soddisfatti.`);
+    if(trap){const h=`h (altezza del trapezio) = ${fmt(P[3][1])} m`;results.push(pre+h);steps.push(`PASSAGGIO — altezza\nRisultato: ${h}`)}
+    if(n===4&&[...V].every(c=>M.ang(c)<180)){const ab=M.len("AB"),bc=M.len("BC"),cd=M.len("CD"),da=M.len("DA"),B=M.ang("B"),D=M.ang("D"),s1=ab*bc*sin(B)/2,s2=cd*da*sin(D)/2;
+      steps.push(`PASSAGGIO — controllo con la diagonale AC (due triangoli)\nPerché possiamo farlo: AC divide il quadrilatero convesso in ABC e ACD; si usano i valori appena ricavati.\nFormula base: AC² = AB² + BC² − 2·AB·BC·cos(B) = CD² + DA² − 2·CD·DA·cos(D); S = S(ABC) + S(ACD)\nSostituzione: AC da ABC = √(${fmt(ab)}² + ${fmt(bc)}² − 2·${fmt(ab)}·${fmt(bc)}·cos(${angTxt(B)})) = ${fmt(Math.sqrt(ab*ab+bc*bc-2*ab*bc*cos(B)))} m; AC da ACD = ${fmt(Math.sqrt(cd*cd+da*da-2*cd*da*cos(D)))} m\nRisultato: S = ${fmt(s1)} + ${fmt(s2)} = ${fmt(s1+s2)} m²`)}});
+  const P=sols[0];let points=Object.fromEntries([...V].map((c,i)=>[c,P[i]]));
+  {const lf=(()=>{try{return localFrame(points)}catch(e){return null}})();
+   if(lf){points=lf.pts;results.push(...[...V].map(c=>`${c} = (${fmt(points[c][0])}; ${fmt(points[c][1])}) m (sistema locale, origine ${lf.O}, asse ${lf.axis} verso ${lf.target})`));
+     steps.push(`PASSAGGIO — sistema locale\nPerché possiamo farlo: origine in ${lf.O}, asse ${lf.axis} verso ${lf.target} (rototraslazione).\nRisultato: ${[...V].map(c=>`${c} = (${fmt(points[c][0])}; ${fmt(points[c][1])}) m`).join("; ")}`)}}
+  return bookCase(n===4?"Quadrilatero (vincoli)":"Triangolo (vincoli)",steps,results,points,[...V].map((c,i)=>({name:c+V[(i+1)%n],p1:P[i],p2:P[(i+1)%n]})));
+}
+
+// v93 — Libretto di misura completo: Bessel/zenitale per punto, strati, stadia, irradiamento multi-stazione
+function solveLibretto(trace){
+  const raw=normalizeBook(trace),t=raw.toLowerCase();
+  if(!/libretto|letture|stazione|stadia|irradiamento|collimat/.test(t))return null;
+  const num=s=>parseFloat(String(s).replace(",","."));
+  const K=(raw.match(/\bK\s*=\s*(\d+(?:[.,]\d+)?)/)||[])[1]?num(raw.match(/\bK\s*=\s*(\d+(?:[.,]\d+)?)/)[1]):100;
+  const rows=[];
+  for(const line of raw.split(/\n/)){
+    const m=line.trim().match(/^([A-Z]|\d{3})\s+([A-Z]|\d{3}|Ms[12])\s+(.*)$/);
+    if(!m)continue;
+    const rest=m[3];
+    const cs=rest.match(/CS\s*(\d+(?:[.,]\d+)?)\s*gon/i),cd=rest.match(/CD\s*(\d+(?:[.,]\d+)?)\s*gon/i);
+    const gons=[...rest.replace(/CS\s*\d+(?:[.,]\d+)?\s*gon|CD\s*\d+(?:[.,]\d+)?\s*gon/gi,"").matchAll(/(\d+(?:[.,]\d+)?)\s*gon/gi)].map(x=>num(x[1]));
+    const ms=[...rest.matchAll(/(\d+(?:[.,]\d+)?)\s*m\b/gi)].map(x=>num(x[1]));
+    const note=(rest.match(/teodolite\s*(\d)/i)||[])[1]||"";
+    if(cs||cd||gons.length)rows.push({st:m[1],pt:m[2],cs:cs?num(cs[1]):null,cd:cd?num(cd[1]):null,gons,ms,note});
+  }
+  if(rows.length<2)return null;
+  const steps=[],results=[],fmtG=v=>fmt(v)+" gon";
+  const zenith=/zenital|cerchio verticale|letture al cv|verticale/.test(t)&&rows.some(r=>r.cs!==null);
+  // --- Zenitale: accoppia CS/CD sullo stesso punto (e stesso teodolite), Z, correzione di tutti
+  if(zenith&&rows.some(r=>r.cd!==null)&&!/stadia|libretto \d/.test(t)){
+    const groups={};
+    for(const r of rows){const g=r.note||"1";(groups[g]=groups[g]||[]).push(r)}
+    for(const [g,rs] of Object.entries(groups)){
+      const pair=rs.find(r=>r.cs!==null&&r.cd!==null);if(!pair)continue;
+      const Z=(pair.cs+pair.cd-400)/2;
+      steps.push(`PASSAGGIO — errore di indice zenitale${Object.keys(groups).length>1?" (teodolite "+g+")":""}\nPerché possiamo farlo: sul punto ${pair.pt} ho CS e CD coniugate.\nFormula base: Z = (CS + CD − 400 gon)/2; φ corretto = CS − Z\nSostituzione: Z = (${fmt(pair.cs)} + ${fmt(pair.cd)} − 400)/2\nRisultato: Z = ${fmtG(Z)}`);
+      results.push(`Errore di indice zenitale Z${Object.keys(groups).length>1?g:""} = ${fmtG(Z)}`);
+      for(const r of rs)if(r.cs!==null){const phi=r.cs-Z;results.push(`φ${r.pt} (zenitale corretto) = ${fmtG(phi)}`);r.phi=phi}
+    }
+    const dh=raw.match(/distanza orizzontale di\s*(\d+(?:[.,]\d+)?)\s*m/i);
+    const phis=rows.filter(r=>r.phi!==undefined);
+    if(dh&&phis.length>=2&&/altezza/.test(t)){
+      const d=num(dh[1]),elev=phis.map(r=>Math.tan((100-r.phi)*Math.PI/200));
+      const h=Math.abs(d*(elev[0]-elev[1]));
+      steps.push(`PASSAGGIO — altezza\nFormula base: h = d·|tg(100−φ1) − tg(100−φ2)| (angoli in gon)\nSostituzione: h = ${fmt(d)}·|tg(${fmt(100-phis[0].phi)}) − tg(${fmt(100-phis[1].phi)})|\nRisultato: h = ${fmt(h)} m`);
+      results.push(`Altezza h = ${fmt(h)} m`);
+    }
+    if(results.length)return bookCase("Libretto zenitale",steps,results);
+  }
+  // --- Strati: più letture gon per punto, nessuna distanza: medie degli angoli
+  if(rows.every(r=>r.cs===null&&r.ms.length===0&&r.gons.length>=2)){
+    const pts=rows.map(r=>r.pt),angs=[];
+    for(let i=0;i<rows.length-1;i++){
+      const diffs=rows[i].gons.map((v,k)=>((rows[i+1].gons[k]-v)%400+400)%400);
+      const mean=diffs.reduce((a,b)=>a+b,0)/diffs.length;angs.push(mean);
+      steps.push(`PASSAGGIO — angolo ${pts[i]}${rows[i].st}${pts[i+1]} media degli strati\nFormula base: differenza delle letture in ogni strato, poi media\nSostituzione: (${diffs.map(fmt).join(" + ")})/${diffs.length}\nRisultato: ${fmtG(mean)}`);
+      results.push(`Angolo ${pts[i]}${rows[i].st}${pts[i+1]} = ${fmtG(mean)}`);
+    }
+    return bookCase("Libretto angolare (strati)",steps,results);
+  }
+  // --- Irradiamento / stadia: coordinate dai punti osservati
+  const obs=[];
+  const byKey={};
+  for(const r of rows){
+    let co=null,cv=null,dist=null;
+    if(r.cs!==null&&r.cd!==null){ // Bessel orizzontale
+      co=((r.cs+((r.cd+200)%400))/2+400)%400;
+      const twoC=((r.cd-r.cs-200+600)%400)-200;
+      results.push(`Direzione media ${r.st}→${r.pt} = ${fmtG(co)}`,`2c (${r.pt}) = ${fmtG(twoC)}`);
+      if(r.ms.length)dist=r.ms[r.ms.length-1];
+    }else if(r.gons.length>=1){
+      co=r.gons[0];
+      if(r.gons.length>=2)cv=r.gons[1];
+      if(r.ms.length===1&&cv===null)dist=r.ms[0];
+      else if(r.ms.length>=2){ // stadia sup [med] inf
+        const s=r.ms[0]-r.ms[r.ms.length-1],zen=(cv??100)*Math.PI/200;
+        dist=K*Math.abs(s)*Math.sin(zen)**2;
+        steps.push(`PASSAGGIO — distanza stadia ${r.st}→${r.pt}\nFormula base: D = K·s·sen²(φ), s = lettura superiore − inferiore, φ zenitale\nSostituzione: D = ${K}·${fmt(Math.abs(s))}·sen²(${fmt(cv??100)} gon)\nRisultato: D${r.st}${r.pt} = ${fmt(dist)} m`);
+      }else if(r.ms.length===1){ // filo medio, possibile parallattico variabile: raccogli
+        const key=r.st+"|"+r.pt;(byKey[key]=byKey[key]||[]).push({co,cv,l:r.ms[0]});continue;
+      }
+    }
+    if(co!==null)obs.push({st:r.st,pt:r.pt,co,dist});
+  }
+  // angolo parallattico variabile: due letture filo medio sullo stesso punto
+  for(const [key,list] of Object.entries(byKey)){
+    if(list.length<2)continue;
+    const [a,b]=list,cot=g=>1/Math.tan(g*Math.PI/200);
+    const dist=Math.abs((b.l-a.l)/(cot(b.cv)-cot(a.cv)));
+    const [st,pt]=key.split("|");
+    steps.push(`PASSAGGIO — distanza ad angolo parallattico variabile ${st}→${pt}\nFormula base: D = |l2 − l1| / |cotg φ2 − cotg φ1|\nSostituzione: D = |${fmt(b.l)} − ${fmt(a.l)}| / |cotg(${fmt(b.cv)}) − cotg(${fmt(a.cv)})|\nRisultato: D${st}${pt} = ${fmt(dist)} m`);
+    obs.push({st,pt,co:a.co,dist});
+  }
+  if(!obs.some(o=>o.dist))return results.length?bookCase("Libretto angolare (Bessel)",steps,results):null;
+  // coordinate: prima stazione origine (o note), orientamento a catena
+  const P={},off={};
+  for(const m of raw.matchAll(/\bX\s*(\d{3}|[A-Z])\s*=\s*([+-]?\d+(?:[.,]\d+)?)/g)){
+    const my=raw.match(new RegExp("\\bY\\s*"+m[1]+"\\s*=\\s*([+-]?\\d+(?:[.,]\\d+)?)"));
+    if(my)P[m[1]]=[num(m[2]),num(my[1])];
+  }
+  const stations=[...new Set(obs.map(o=>o.st))];
+  if(!P[stations[0]])P[stations[0]]=[0,0];
+  off[stations[0]]=0;
+  for(let iter=0;iter<10;iter++){
+    for(const o of obs){
+      if(P[o.st]&&off[o.st]===undefined){
+        const back=obs.find(x=>x.st===o.st&&P[x.pt]&&x.pt!==o.st);
+        if(back){const az=Math.atan2(P[back.pt][0]-P[o.st][0],P[back.pt][1]-P[o.st][1])*200/Math.PI;
+          off[o.st]=az-back.co}
+      }
+      if(P[o.st]&&off[o.st]!==undefined&&o.dist&&!P[o.pt]){
+        const az=(o.co+off[o.st])*Math.PI/200;
+        P[o.pt]=[P[o.st][0]+o.dist*Math.sin(az),P[o.st][1]+o.dist*Math.cos(az)];
+      }
+    }
+  }
+  const names=Object.keys(P);
+  if(names.length<3)return null;
+  for(const n of names)results.push(`${n} = (${fmt(P[n][0])}; ${fmt(P[n][1])}) m`);
+  // ordine figura: sequenza dichiarata (appezzamento/quadrilatero/contorno ABC...) o punti osservati
+  let loop=null;
+  const lm=raw.match(/(?:appezzamento|quadrilatero|particella|contorno|poligono|triangolo|spezzata)[^.]{0,40}?\b([A-Z]{3,})\b/i)
+        ||raw.match(/\bvertici\s+([A-Z]{3,})\b/i);
+  if(lm&&[...lm[1]].every(c=>P[c]))loop=[...lm[1]];
+  if(!loop){const seen=[];for(const o of obs)if(P[o.pt]&&!seen.includes(o.pt))seen.push(o.pt);
+    loop=seen.length>=3?seen:names}
+  const dist2=(a,b)=>Math.hypot(P[a][0]-P[b][0],P[a][1]-P[b][1]);
+  const open=/spezzata|confine|galleria/.test(t)&&!/appezzamento|quadrilatero|particella/.test(t);
+  let per=0;
+  for(let i=0;i<(open?loop.length-1:loop.length);i++){
+    const a=loop[i],b=loop[(i+1)%loop.length],d=dist2(a,b);per+=d;
+    results.push(`${a}${b} = ${fmt(d)} m`);
+  }
+  if(loop.length===4)results.push(`${loop[0]}${loop[2]} (diagonale) = ${fmt(dist2(loop[0],loop[2]))} m`,
+                                  `${loop[1]}${loop[3]} (diagonale) = ${fmt(dist2(loop[1],loop[3]))} m`);
+  if(open){results.push(`Lunghezza ${loop.join("")} = ${fmt(per)} m`,
+    `Distanza ${loop[0]}${loop[loop.length-1]} = ${fmt(dist2(loop[0],loop[loop.length-1]))} m`)}
+  else{
+    let a2=0;loop.forEach((n,i)=>{const q=loop[(i+1)%loop.length];a2+=P[n][0]*P[q][1]-P[q][0]*P[n][1]});
+    results.push(`Perimetro = ${fmt(per)} m`,`Area ${loop.join("")} = ${fmt(Math.abs(a2)/2)} m²`);
+    steps.push(`PASSAGGIO — area e perimetro da libretto\nPerché possiamo farlo: coordinate di tutti i vertici dall'irradiamento/stadia.\nFormula base: S = |Σ (Xᵢ·Yᵢ₊₁ − Xᵢ₊₁·Yᵢ)|/2 (Gauss)\nRisultato: perimetro = ${fmt(per)} m; S = ${fmt(Math.abs(a2)/2)} m²`);
+  }
+  const lines=loop.slice(0,open?loop.length-1:loop.length).map((a,i)=>({name:a+loop[(i+1)%loop.length],p1:P[a],p2:P[loop[(i+1)%loop.length]]}));
+  return bookCase("Libretto di misura (irradiamento/stadia)",steps,results,P,lines);
+}
+// v93 — Centri/punti notevoli da coordinate e divisione di aree (dividente MN)
+function solveCentriDivisione(trace){
+  const raw=normalizeBook(trace),t=raw.toLowerCase();
+  const num=s=>parseFloat(String(s).replace(",","."));
+  const P={};
+  for(const m of raw.matchAll(/\b([A-Z])\s*=\s*\(\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:m)?\s*[,;]\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:m)?\s*\)/g))P[m[1]]=[num(m[2]),num(m[3])];
+  for(const m of raw.matchAll(/\bX\s*([A-Z])\s*=\s*([+-]?\d+(?:[.,]\d+)?)/g)){
+    const my=raw.match(new RegExp("\\bY\\s*"+m[1]+"\\s*=\\s*([+-]?\\d+(?:[.,]\\d+)?)"));
+    if(my)P[m[1]]=[num(m[2]),num(my[1])];}
+  const names=Object.keys(P);
+  if(names.length<3)return null;
+  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const steps=[],results=[];
+  const triPts=(A,B,C)=>{
+    const a=dist(B,C),b=dist(A,C),c=dist(A,B),sp=(a+b+c)/2;
+    const ar=Math.abs((B[0]-A[0])*(C[1]-A[1])-(C[0]-A[0])*(B[1]-A[1]))/2;
+    const G=[(A[0]+B[0]+C[0])/3,(A[1]+B[1]+C[1])/3];
+    const I=[(a*A[0]+b*B[0]+c*C[0])/(a+b+c),(a*A[1]+b*B[1]+c*C[1])/(a+b+c)];
+    const dd=2*(A[0]*(B[1]-C[1])+B[0]*(C[1]-A[1])+C[0]*(A[1]-B[1]));
+    const O=[((A[0]**2+A[1]**2)*(B[1]-C[1])+(B[0]**2+B[1]**2)*(C[1]-A[1])+(C[0]**2+C[1]**2)*(A[1]-B[1]))/dd,
+             ((A[0]**2+A[1]**2)*(C[0]-B[0])+(B[0]**2+B[1]**2)*(A[0]-C[0])+(C[0]**2+C[1]**2)*(B[0]-A[0]))/dd];
+    const H=[A[0]+B[0]+C[0]-2*O[0],A[1]+B[1]+C[1]-2*O[1]];
+    const ex=s=>[(s[0]*a*A[0]+s[1]*b*B[0]+s[2]*c*C[0])/(s[0]*a+s[1]*b+s[2]*c),(s[0]*a*A[1]+s[1]*b*B[1]+s[2]*c*C[1])/(s[0]*a+s[1]*b+s[2]*c)];
+    return {a,b,c,sp,ar,G,I,O,H,Ea:ex([-1,1,1]),Eb:ex([1,-1,1]),Ec:ex([1,1,-1]),R:a*b*c/(4*ar),r:ar/sp};
+  };
+  // divisione: MN con M punto medio / a distanza, N su un lato
+  const quad=["A","B","C","D"].every(n=>P[n]);
+  if(quad&&/divid|fossato|segmento mn|mn\b/.test(t)){
+    const loop=["A","B","C","D"];
+    let M=null,N=null,mEdge=null,nEdge=null;
+    const mid=raw.match(/punto medio del lato\s+([A-Z]{2})/i);
+    const orth=raw.match(/ortogonale al lato\s+([A-Z]{2})/i);
+    const onSide=raw.match(/\bN\b[^.]{0,60}?sul lato\s+([A-Z]{2})/i);
+    if(mid&&orth&&onSide){
+      const [x,y]=mid[1].toUpperCase();M=[(P[x][0]+P[y][0])/2,(P[x][1]+P[y][1])/2];mEdge=mid[1].toUpperCase();
+      const [u,v]=onSide[1].toUpperCase();nEdge=onSide[1].toUpperCase();
+      const d=[P[y][0]-P[x][0],P[y][1]-P[x][1]],e=[P[v][0]-P[u][0],P[v][1]-P[u][1]];
+      const s=((M[0]-P[u][0])*d[0]+(M[1]-P[u][1])*d[1])/(e[0]*d[0]+e[1]*d[1]);
+      N=[P[u][0]+s*e[0],P[u][1]+s*e[1]];
+      steps.push(`PASSAGGIO — dividente MN ortogonale a ${mEdge}\nPerché possiamo farlo: M è il punto medio di ${mEdge} e MN ⟂ ${mEdge}, N sta su ${nEdge}.\nFormula base: (N−M)·(${mEdge}) = 0 con N = ${nEdge[0]} + s·(${nEdge[1]}−${nEdge[0]})\nRisultato: M = (${fmt(M[0])}; ${fmt(M[1])}) m; N = (${fmt(N[0])}; ${fmt(N[1])}) m; MN = ${fmt(dist(M,N))} m`);
+    }
+    const atDist=[...raw.matchAll(/a\s+(\d+(?:[.,]\d+)?)\s*m[^.]{0,40}?da\s+([A-Z])\s+sul lato\s+([A-Z]{2})/gi)];
+    const atDist2=raw.match(/a\s+(\d+(?:[.,]\d+)?)\s*m[^.]*?da\s+([A-Z])\s+sul lato\s+([A-Z]{2})[^.]*?da\s+([A-Z])\s+sul lato\s+([A-Z]{2})/i);
+    if(!M&&atDist2){
+      const d=num(atDist2[1]);
+      const place=(from,side)=>{const [x,y]=side.toUpperCase();const a=P[from],b=P[x===from?y:x];
+        const L=dist(a,b);return [a[0]+d/L*(b[0]-a[0]),a[1]+d/L*(b[1]-a[1])]};
+      M=place(atDist2[2],atDist2[3]);N=place(atDist2[4],atDist2[5]);
+      mEdge=atDist2[3].toUpperCase();nEdge=atDist2[5].toUpperCase();
+      steps.push(`PASSAGGIO — punti M e N sui lati\nPerché possiamo farlo: M e N sono a ${fmt(d)} m dai vertici lungo i lati dichiarati.\nFormula base: punto = vertice + (d/lato)·(altro vertice − vertice)\nRisultato: M = (${fmt(M[0])}; ${fmt(M[1])}) m; N = (${fmt(N[0])}; ${fmt(N[1])}) m; MN = ${fmt(dist(M,N))} m`);
+    }
+    if(M&&N){
+      results.push(`M = (${fmt(M[0])}; ${fmt(M[1])}) m`,`N = (${fmt(N[0])}; ${fmt(N[1])}) m`,`MN (dividente) = ${fmt(dist(M,N))} m`);
+      const diag=raw.match(/intersezione (?:di )?MN con (?:la )?diagonale\s+([A-Z]{2})/i);
+      if(diag){
+        const [u,v]=diag[1].toUpperCase();
+        const d1=[N[0]-M[0],N[1]-M[1]],d2=[P[v][0]-P[u][0],P[v][1]-P[u][1]];
+        const den=d1[0]*d2[1]-d1[1]*d2[0],s=((P[u][0]-M[0])*d2[1]-(P[u][1]-M[1])*d2[0])/den;
+        const K=[M[0]+s*d1[0],M[1]+s*d1[1]];
+        results.push(`K (MN ∩ ${diag[1].toUpperCase()}) = (${fmt(K[0])}; ${fmt(K[1])}) m`);
+        steps.push(`PASSAGGIO — intersezione K\nRisultato: K = (${fmt(K[0])}; ${fmt(K[1])}) m`);
+      }
+      // aree delle due porzioni: catene del contorno tra M e N
+      const edgeIdx=e=>{const i=loop.indexOf(e[0]);return loop[(i+1)%4]===e[1]?i:loop.indexOf(e[1])};
+      const i1=edgeIdx(mEdge),i2=edgeIdx(nEdge);
+      const chain=(from,to)=>{const pts=[];let i=from;while(true){pts.push(P[loop[(i+1)%4]]);i=(i+1)%4;if(i===to)break}return pts};
+      const areaOf=pts=>{let s=0;pts.forEach((p,i)=>{const q=pts[(i+1)%pts.length];s+=p[0]*q[1]-q[0]*p[1]});return Math.abs(s)/2};
+      const S1=areaOf([M,...chain(i1,i2),N]),S2=areaOf([N,...chain(i2,i1),M]);
+      results.push(`Area porzione 1 = ${fmt(S1)} m²`,`Area porzione 2 = ${fmt(S2)} m²`,
+                   `Area totale ABCD = ${fmt(S1+S2)} m²`);
+      steps.push(`PASSAGGIO — aree delle porzioni\nFormula base: formula di Gauss sui due poligoni divisi da MN\nRisultato: S1 = ${fmt(S1)} m²; S2 = ${fmt(S2)} m²`);
+      const pts={...P,M,N};
+      return bookCase("Divisione di area (dividente MN)",steps,results,pts,
+        [...loop.map((a,i)=>({name:a+loop[(i+1)%4],p1:P[a],p2:P[loop[(i+1)%4]]})),{name:"MN",p1:M,p2:N}]);
+    }
+  }
+  // punto su lato da rapporto di aree + incentro sotto-triangolo
+  const ratio=raw.match(/triangolo\s+([A-Z]{3})[^.]*?pari ai\s+(\d+)\s*\/\s*(\d+)[^.]*?triangolo\s+([A-Z]{3})/i);
+  if(ratio&&[...ratio[1]].every(c=>P[c])){
+    const [x,y,z]=ratio[1].toUpperCase(),f=num(ratio[2])/num(ratio[3]);
+    // K su YZ, area XZK = f·area XYZ  => ZK = f·ZY
+    const K=[P[z][0]+f*(P[y][0]-P[z][0]),P[z][1]+f*(P[y][1]-P[z][1])];
+    const T=triPts(P[x],P[z],K);
+    results.push(`K = (${fmt(K[0])}; ${fmt(K[1])}) m`,`${x}K = ${fmt(dist(P[x],K))} m`,
+      `Incentro O di ${x}${z}K = (${fmt(T.I[0])}; ${fmt(T.I[1])}) m`,`Distanza OK = ${fmt(dist(T.I,K))} m`,
+      `Area ${x}${z}K = ${fmt(T.ar)} m²`);
+    steps.push(`PASSAGGIO — punto K da rapporto di aree\nPerché possiamo farlo: ${x}${z}K e ${ratio[4].toUpperCase()} hanno la stessa altezza da ${x}, quindi le aree stanno come le basi su ${y}${z}.\nFormula base: ${z}K = (${ratio[2]}/${ratio[3]})·${z}${y}\nRisultato: K = (${fmt(K[0])}; ${fmt(K[1])}) m; ${x}K = ${fmt(dist(P[x],K))} m; OK = ${fmt(dist(T.I,K))} m`);
+    return bookCase("Divisione di area (rapporto) e incentro",steps,results,{...P,K,O:T.I},
+      [{name:x+z,p1:P[x],p2:P[z]},{name:z+"K",p1:P[z],p2:K},{name:"K"+x,p1:K,p2:P[x]}]);
+  }
+  // centri del triangolo da coordinate
+  if(/centro|cerchio inscritto|cerchio circoscritto|baricentro|ortocentro|incentro|circocentro|circonferenza/.test(t)){
+    const tri=names.slice(0,3);
+    if(tri.length===3){
+      const [A,B,C]=tri.map(n=>P[n]),T=triPts(A,B,C);
+      steps.push(`PASSAGGIO — centri del triangolo ${tri.join("")} da coordinate\nPerché possiamo farlo: coordinate dei tre vertici note.\nFormula base: incentro = media pesata coi lati; circocentro = intersezione degli assi; baricentro = media dei vertici; ortocentro H = A+B+C−2O\nRisultato: I = (${fmt(T.I[0])}; ${fmt(T.I[1])}) m; O = (${fmt(T.O[0])}; ${fmt(T.O[1])}) m; G = (${fmt(T.G[0])}; ${fmt(T.G[1])}) m; H = (${fmt(T.H[0])}; ${fmt(T.H[1])}) m`);
+      results.push(...tri.map(n=>`${n} = (${fmt(P[n][0])}; ${fmt(P[n][1])}) m`),
+        `${tri[0]}${tri[1]} = ${fmt(T.c)} m`,`${tri[1]}${tri[2]} = ${fmt(T.a)} m`,`${tri[2]}${tri[0]} = ${fmt(T.b)} m`,
+        `Incentro I (centro cerchio inscritto) = (${fmt(T.I[0])}; ${fmt(T.I[1])}) m`,
+        `Circocentro O (centro cerchio circoscritto) = (${fmt(T.O[0])}; ${fmt(T.O[1])}) m`,
+        `Baricentro G = (${fmt(T.G[0])}; ${fmt(T.G[1])}) m`,
+        `Ortocentro H = (${fmt(T.H[0])}; ${fmt(T.H[1])}) m`,
+        `Excentro Ea = (${fmt(T.Ea[0])}; ${fmt(T.Ea[1])}) m`,`Excentro Eb = (${fmt(T.Eb[0])}; ${fmt(T.Eb[1])}) m`,`Excentro Ec = (${fmt(T.Ec[0])}; ${fmt(T.Ec[1])}) m`,
+        `R (raggio circoscritto) = ${fmt(T.R)} m`,`r (raggio inscritto) = ${fmt(T.r)} m`,
+        `Area ${tri.join("")} = ${fmt(T.ar)} m²`,
+        `Distanza O-I = ${fmt(dist(T.O,T.I))} m`,`Distanza I-Ea = ${fmt(dist(T.I,T.Ea))} m`,
+        `Distanza I-Eb = ${fmt(dist(T.I,T.Eb))} m`,`Distanza I-Ec = ${fmt(dist(T.I,T.Ec))} m`);
+      return bookCase("Centri e punti notevoli da coordinate",steps,results,
+        {...P,I:T.I,O:T.O,G:T.G,H:T.H},
+        tri.map((a,i)=>({name:a+tri[(i+1)%3],p1:P[a],p2:P[tri[(i+1)%3]]})));
+    }
+  }
+  return null;
+}
 function solveBook(source,trace){
+  const lib=(()=>{try{return solveLibretto(trace)}catch(e){return null}})();if(lib)return lib;
+  const cen=(()=>{try{return solveCentriDivisione(trace)}catch(e){return null}})();if(cen)return cen;
   const raw=normalizeBook(trace+"\n"+source),t=raw.toLowerCase();
   const num=s=>parseFloat(String(s).replace(",","."));
   const N="([+-]?\\d+(?:[.,]\\d+)?)";
@@ -1483,6 +1844,12 @@ $("solve").onclick=()=>{
       }
     }
     constructionCase=null;autoResults=[];
+    const lib0=(()=>{try{return solveLibretto($("trace").value)}catch(e){return null}})();
+    if(lib0){constructionCase=lib0;$("filter").innerHTML="<option>Solo "+esc(lib0.method)+"</option>";$("filter").disabled=false;
+      $("status").innerHTML='<span class="ok">Risoluzione automatica completata.</span>';render();startAnimation();verifyWithGemini();return}
+    const cons=(()=>{try{return solveConstraints($("trace").value)}catch(e){return null}})();
+    if(cons){constructionCase=cons;$("filter").innerHTML="<option>Solo "+esc(cons.method)+"</option>";$("filter").disabled=false;
+      $("status").innerHTML='<span class="ok">Risoluzione automatica completata.</span>';render();startAnimation();verifyWithGemini();return}
     const flagged=source.match(/DA CORREGGERE:[^\n]*/);if(flagged)throw new Error(flagged[0]);
     const problems=vertexProblems(source,$("trace").value);
     if(problems.length)throw new Error("DA CORREGGERE: "+problems.join("; "));
@@ -1522,6 +1889,9 @@ $("solve").onclick=()=>{
     if("A"in vv&&"B"in vv&&"C"in vv&&Math.abs(vv.A+vv.B+vv.C-180)>1e-9)
       $("status").innerHTML='<span class="ok">Somma angoli '+(vv.A+vv.B+vv.C).toFixed(4).replace(".",",")+'° = '+((vv.A+vv.B+vv.C)*200/180).toFixed(4).replace(".",",")+' gon ≠ 200 gon: li ho compensati (tabella angoli compensati nello svolgimento e nei risultati) e ho calcolato con gli angoli compensati.</span>';
     else $("status").innerHTML='<span class="ok">Risoluzione automatica completata.</span> Ora scegli cosa mostrare.';
+    {const tr=$("trace").value;if(/spezzata/i.test(tr)&&!/chius|\b(area|superficie|perimetro)\b/i.test(tr)){
+      const keep=r=>!/^(Area|Perimetro|Semiperimetro|S\s*=)/i.test(r);
+      for(const c of [constructionCase,...autoResults.flatMap(r=>r.cases)])if(c){c.results=c.results.filter(keep);if(c.summary)c.summary=c.summary.filter(keep)}}}
     addGreekInfo(greek);render();startAnimation();
     const unk=$("unknowns").value.split(/[;,]/).map(x=>x.trim()).filter(Boolean);
     const resText=[...(constructionCase?constructionCase.results:[]),...autoResults.flatMap(r=>r.cases.flatMap(c=>c.results))].join(" ").toLowerCase();
@@ -1611,13 +1981,34 @@ function vertexProblems(data,trace){
   }
   return uniq([...out,...dataConflicts(data)]);
 }
+
+// Sistema locale richiesto: origine in X, asse x/y verso Y (rototraslazione delle coordinate)
+function localFrame(pts){
+  const tr=$("trace").value;
+  const mo=tr.match(/origine\s+(?:in|nel punto|sul punto|sul vertice)?\s*([A-Z])\b/i);
+  if(!mo||!pts[mo[1]])return null;
+  const O=mo[1];
+  let axis="x",target=null;
+  let m=tr.match(/asse\s+(?:delle\s+)?(ascisse|ordinate|x|y)\b[^.]{0,80}?(?:punto|vertice|secondo|lungo|su|in)\s+([A-Z]{1,2})\b/i)
+       ||tr.match(/asse\s+(x|y)\s+(?:sul|lungo|secondo|verso)\s+(?:il\s+)?(?:lato\s+)?([A-Z]{1,2})\b/i);
+  if(m){axis=/ordinate|^y$/i.test(m[1])?"y":"x";target=m[2].length===2?(m[2][0]===O?m[2][1]:m[2][0]):m[2]}
+  if(!target||!pts[target]||target===O)return null;
+  const o=pts[O],t=pts[target],dx=t[0]-o[0],dy=t[1]-o[1],L=Math.hypot(dx,dy);if(!L)return null;
+  let ux=dx/L,uy=dy/L; // versore dell'asse dichiarato
+  let ex,ey; if(axis==="x"){ex=ux;ey=uy}else{ex=uy;ey=-ux}
+  const flip=/senso\s+orario|in\s+senso\s+orario/i.test(tr)&&!/antiorario/i.test(tr);
+  const out={};for(const [k,p] of Object.entries(pts)){
+    const rx=p[0]-o[0],ry=p[1]-o[1];
+    out[k]=[rx*ex+ry*ey,(flip?-1:1)*(-rx*ey+ry*ex)];}
+  return {pts:out,O,target,axis};
+}
 // Poligono con più di 3 vertici (es. AEBF): lati e angoli interni, o coordinate
 function solvePolygon(source){
   let verts=declaredVertices($("trace").value);
   if(verts.length<4){const seen=[];for(const m of source.matchAll(/\b([A-Z]{2})\s*=/g))for(const c of m[1])if(!seen.includes(c))seen.push(c);if(seen.length>verts.length)verts=seen}
   if(verts.length<4)throw new Error("Servono almeno quattro vertici dichiarati nella traccia.");
   const sides={},angles={};
-  for(const m of source.matchAll(/\b([A-Z]{2})\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*m\b/g))sides[m[1]]=parseFloat(m[2].replace(",","."));
+  for(const m of source.matchAll(/\b([A-Z]{2})\s*=\s*([+-]?\d+(?:[.,]\d+)?)(?:\s*m\b)?(?!\s*(?:gon|grad|rad|°))/g))sides[m[1]]=parseFloat(m[2].replace(",","."));
   for(const a of angleEntries(source,currentAngleUnit()))if(verts.includes(a.vertex)&&!a.sub)angles[a.vertex]=a.degrees;
   const side=(a,b)=>sides[a+b]??sides[b+a];
   const n=verts.length,pts={};let steps=[],results=[];
@@ -1647,6 +2038,9 @@ function solvePolygon(source){
     if(given!==undefined&&Math.abs(close-given)>0.05)steps.push("Attenzione: lo scarto di chiusura è grande, controlla lati e angoli letti.");
   }
   const open=/spezzata/i.test($("trace").value)&&!/spezzata\s+chiusa/i.test($("trace").value);
+  {const lf=localFrame(pts);if(lf){Object.assign(pts,lf.pts);
+    steps.push(`PASSAGGIO — sistema locale\nPerché possiamo farlo: la traccia chiede origine in ${lf.O} e asse ${lf.axis} verso ${lf.target}: traslo l'origine in ${lf.O} e ruoto gli assi (rototraslazione, le distanze non cambiano).\nRisultato: ${verts.map(v=>`${v} = (${fmt(pts[v][0])}; ${fmt(pts[v][1])}) m`).join("; ")}`);
+    verts.forEach(v=>results.push(`${v} = (${fmt(pts[v][0])}; ${fmt(pts[v][1])}) m`));}}
   let per=0;const lines=[];
   for(let i=0;i<(open?n-1:n);i++){const a=verts[i],b=verts[(i+1)%n],L=Math.hypot(pts[b][0]-pts[a][0],pts[b][1]-pts[a][1]);per+=L;
     lines.push({name:a+b,p1:pts[a],p2:pts[b]});results.push(`${a}${b} = ${fmt(L)} m`)}
@@ -1696,7 +2090,7 @@ function solveNetwork(source){
       if(!a.sub&&decl.length>2&&i>=0)p=[decl[(i+decl.length-1)%decl.length],v,decl[(i+1)%decl.length]];
       else if(!a.sub&&near.length===2)p=[near[0],v,near[1]];
       else{skipped.push(formatAngleEntry(a));continue}}
-    add(...p);obs.push({t:"a",p,v:a.degrees>180?360-a.degrees:a.degrees,label:"angolo "+p.join("")});
+    add(...p);obs.push({t:"a",p,v:a.degrees,signed:a.degrees>180,label:"angolo "+p.join("")});
   }
   if(area!==null&&decl.length>2){add(...decl);obs.push({t:"s",p:decl,v:area,label:"Area "+decl.join("")})}
   // Dati non standard come vincoli: semiperimetro, altezze, mediane, raggi, somme/differenze/rapporti, parallelismo (trapezio)
@@ -1739,7 +2133,7 @@ function solveNetwork(source){
   const value=(o,P)=>{const [a,b,c]=o.p.map(n=>P[n]);
     if(o.t==="d")return dist(a,b);
     if(o.t==="az")return (Math.atan2(b[0]-a[0],b[1]-a[1])/D+360)%360;
-    if(o.t==="a"){const ux=a[0]-b[0],uy=a[1]-b[1],vx=c[0]-b[0],vy=c[1]-b[1];return Math.atan2(Math.abs(ux*vy-uy*vx),ux*vx+uy*vy)/D}
+    if(o.t==="a"){const ux=a[0]-b[0],uy=a[1]-b[1],vx=c[0]-b[0],vy=c[1]-b[1];const cr=ux*vy-uy*vx,dt=ux*vx+uy*vy;return o.signed?((Math.atan2(-cr,dt)/D)%360+360)%360:Math.atan2(Math.abs(cr),dt)/D}
     if(o.t==="rel"){const d1=dist(P[o.p[0]],P[o.p[1]]),d2=dist(P[o.p[2]],P[o.p[3]]);
       return o.op==="+"?d1+d2:o.op==="-"?d1-d2:o.op==="/"?d1/Math.max(d2,1e-12):d1-d2}
     if(o.t==="par"){const u=[P[o.p[1]][0]-P[o.p[0]][0],P[o.p[1]][1]-P[o.p[0]][1]],w=[P[o.p[3]][0]-P[o.p[2]][0],P[o.p[3]][1]-P[o.p[2]][1]];
@@ -1786,7 +2180,8 @@ function solveNetwork(source){
   // Prima la figura più probabile: contorno non intrecciato, punti dalla stessa parte della base
   const score=f=>(decl.length>3&&decl.every(n=>f.P[n])&&polygonSelfIntersects(decl.map(n=>f.P[n]))?-1000:0)+order.filter(n=>f.P[n][1]>=c0[1]-size*1e-6).length;
   found.sort((a,b)=>score(b)-score(a));
-  const P=found[0].P,loop=decl.length>2&&decl.every(n=>P[n])?decl:order;
+  let P=found[0].P;const loop=decl.length>2&&decl.every(n=>P[n])?decl:order;
+  {const lf=localFrame(P);if(lf)P=lf.pts}
   const pairs=[];const pair=(a,b)=>{if(!pairs.some(p=>p.includes(a)&&p.includes(b)))pairs.push([a,b])};
   loop.forEach((n,i)=>pair(n,loop[(i+1)%loop.length]));obs.forEach(o=>{if(o.t==="d"||o.t==="az")pair(...o.p);if(o.t==="a"){pair(o.p[1],o.p[0]);pair(o.p[1],o.p[2])}});
   const describe=Q=>order.map(n=>`${n} = (${fmt(Q[n][0])}; ${fmt(Q[n][1])}) m`);
@@ -1812,7 +2207,13 @@ function solveNetwork(source){
       results.push(`R (raggio circoscritto) = ${fmt(a*b*c/(4*ar))} m`,`r (raggio inscritto) = ${fmt(ar/sp)} m`,
         `Baricentro G = (${fmt(G[0])}; ${fmt(G[1])}) m`,`Incentro I = (${fmt(I[0])}; ${fmt(I[1])}) m`,
         `Circocentro O = (${fmt(O[0])}; ${fmt(O[1])}) m`,`Ortocentro H = (${fmt(H[0])}; ${fmt(H[1])}) m`,
-        `ha (altezza da ${loop[0]}) = ${fmt(2*ar/a)} m`,`hb (altezza da ${loop[1]}) = ${fmt(2*ar/b)} m`,`hc (altezza da ${loop[2]}) = ${fmt(2*ar/c)} m`)}
+        `ha (altezza da ${loop[0]}) = ${fmt(2*ar/a)} m`,`hb (altezza da ${loop[1]}) = ${fmt(2*ar/b)} m`,`hc (altezza da ${loop[2]}) = ${fmt(2*ar/c)} m`);
+      const ex=(sgn)=>[(sgn[0]*a*A[0]+sgn[1]*b*B[0]+sgn[2]*c*C[0])/(sgn[0]*a+sgn[1]*b+sgn[2]*c),(sgn[0]*a*A[1]+sgn[1]*b*B[1]+sgn[2]*c*C[1])/(sgn[0]*a+sgn[1]*b+sgn[2]*c)];
+      const Ea=ex([-1,1,1]),Eb=ex([1,-1,1]),Ec=ex([1,1,-1]);
+      results.push(`Excentro Ea (relativo a ${loop[1]}${loop[2]}) = (${fmt(Ea[0])}; ${fmt(Ea[1])}) m`,`Excentro Eb = (${fmt(Eb[0])}; ${fmt(Eb[1])}) m`,`Excentro Ec = (${fmt(Ec[0])}; ${fmt(Ec[1])}) m`,
+        `Distanza I-Ea = ${fmt(dist(I,Ea))} m`,`Distanza I-Eb = ${fmt(dist(I,Eb))} m`,`Distanza I-Ec = ${fmt(dist(I,Ec))} m`,
+        `Distanza O-I = ${fmt(dist(O,I))} m`,`Distanza O-G = ${fmt(dist(O,G))} m`,`Distanza O-H = ${fmt(dist(O,H))} m`,
+        `Distanza G-I = ${fmt(dist(G,I))} m`,`Distanza G-H = ${fmt(dist(G,H))} m`,`Distanza I-H = ${fmt(dist(I,H))} m`)}
   }
   const steps=[`PASSAGGIO — sistema di riferimento\n${fixed.length?"Punti con coordinate note: "+fixed.join(", "):"Nessuna coordinata data: pongo "+origin+" nell'origine"}${axis?`; la direzione ${order[0]}${axis} è assunta come asse X`:""}.`,
     `PASSAGGIO — calcolo simultaneo dei punti\nMetodo: minimi quadrati su tutti i dati (calcolo numerico, non una sequenza di formule da quaderno).\nDati usati: ${obs.map(o=>o.label+" = "+(o.t==="a"||o.t==="az"?dms(o.v):fmt(o.v))).join("; ")}`,
@@ -2095,7 +2496,7 @@ function extractData(){
     rows.push(...angleRows);
   }else{
     // Lati e angoli anche quando non compaiono coordinate o il nome triangolazione.
-    const sideRx=/(?:\b(?:distanza|lato)\s+)?\b([A-Z]{2})\s*(?:=|:|di\b|misura\b|vale\b|lungo\b)\s*([+-]?\d+(?:[.,]\d+)?)\s*(m|cm|mm|km|metri|metro)?\b(?!\s*(?:gon|grad|rad|°))/gi;
+    const sideRx=/(?:\b(?:distanza|lato)\s+)?\b([A-Z]{2})\s*(?:\([^)]*\)\s*)?(?:=|:|di\b|misura\b|vale\b|lungo\b)\s*([+-]?\d+(?:[.,]\d+)?)\s*(m|cm|mm|km|metri|metro)?\b(?!\s*(?:gon|grad|rad|°))/gi;
     const seenSides=new Set();
     while((m=sideRx.exec(t))){const key=m[1].toUpperCase();if(/^(HA|HB|HC|MA|MB|MC|RA|RB|RC)$/.test(key))continue;if(!seenSides.has(key)){rows.push(`${key}=${m[2]}${m[3]?" "+m[3]:""}`);seenSides.add(key)}}
     const azm=t.match(/azimut\s*(?:\([A-Z]{2}\))?\s*(?:=|:|di)?\s*([+-]?\d+(?:[.,]\d+)?)\s*(gon|gradi|grad|rad|°)?/i);if(azm)rows.push("Az="+azm[1]+" "+(azm[2]||"gon"));
