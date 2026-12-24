@@ -1786,21 +1786,21 @@ $("png").onclick=()=>{
   const svg=$("drawing"),vb=(svg.getAttribute("viewBox")||"0 0 1000 620").split(/\s+/).map(Number);
   const ratio=vb[3]/vb[2],W=1600,H=Math.round(W*ratio);
   const rows=[...$("table").querySelectorAll("tr")].map(tr=>[...tr.children].map(td=>td.textContent.trim())).filter(r=>r.length>=2);
-  const rowH=44,tableH=rows.length?70+(rows.length+1)*rowH:0;
+  const rowH=36,tableH=rows.length?140+(rows.length+1)*rowH:0;
   const xml=new XMLSerializer().serializeToString(svg),img=new Image();
   img.onload=()=>{const c=document.createElement("canvas");c.width=W;c.height=H+tableH;const x=c.getContext("2d");
     const dark=document.body.classList.contains("dark");
     x.fillStyle=dark?"#0f172a":"#ffffff";x.fillRect(0,0,c.width,c.height);
     x.drawImage(img,0,0,W,H);
     if(rows.length){
-      let y=H+24;x.fillStyle=dark?"#e2e8f0":"#0f172a";x.font="bold 34px sans-serif";
+      let y=H+24;x.fillStyle=dark?"#e2e8f0":"#0f172a";x.font="bold 28px Datatype, sans-serif";
       x.fillText("Tabella risultati",40,y+34);y+=70;
       const cols=[40,560,W-40];
       const drawRow=(a,b,head)=>{x.fillStyle=head?(dark?"#1e3a5f":"#dbeafe"):(dark?"#111827":"#f8fafc");
         x.fillRect(cols[0],y,cols[2]-cols[0],rowH);x.strokeStyle=dark?"#334155":"#cbd5e1";x.strokeRect(cols[0],y,cols[2]-cols[0],rowH);
         x.beginPath();x.moveTo(cols[1],y);x.lineTo(cols[1],y+rowH);x.stroke();
-        x.fillStyle=dark?"#e2e8f0":"#0f172a";x.font=(head?"bold ":"")+"26px sans-serif";
-        x.fillText(a,cols[0]+16,y+31);x.fillText(b,cols[1]+16,y+31);y+=rowH};
+        x.fillStyle=dark?"#e2e8f0":"#0f172a";x.font=(head?"bold ":"")+"21px Datatype, sans-serif";
+        x.fillText(a,cols[0]+14,y+25);x.fillText(b,cols[1]+14,y+25);y+=rowH};
       drawRow("Grandezza","Risultato",true);rows.forEach(r=>drawRow(r[0],r[1],false));
     }
     c.toBlob(b=>downloadBlob(b,"TopoSolver_disegno_tabella.png"))};
