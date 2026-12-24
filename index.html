@@ -1478,12 +1478,18 @@ Regole obbligatorie:
 async function geminiReadPhotos(files){
   const parts=[{text:GEMINI_OCR_PROMPT}];
   for(const f of files)parts.push({inline_data:await fileToInline(f)});
-  const res=await fetch(GEMINI_PROXY,{
-    method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({contents:[{parts}],
-      generationConfig:{temperature:0,responseMimeType:"application/json"}}),
-    signal:AbortSignal.timeout?AbortSignal.timeout(120000):undefined});
-  if(!res.ok)throw new Error("Gemini API: errore "+res.status+".");
+  const body=JSON.stringify({contents:[{parts}],
+      generationConfig:{temperature:0,responseMimeType:"application/json"}});
+  let res=null;
+  for(let attempt=1;attempt<=4;attempt++){
+    res=await fetch(GEMINI_PROXY,{method:"POST",headers:{"Content-Type":"application/json"},body,
+      signal:AbortSignal.timeout?AbortSignal.timeout(120000):undefined});
+    if(res.ok)break;
+    if(![429,500,502,503].includes(res.status)||attempt===4)
+      throw new Error("Gemini API: errore "+res.status+(res.status===503?" (servizio sovraccarico, riprova tra qualche minuto)":"")+".");
+    setBusy(`Gemini è sovraccarico (errore ${res.status}): riprovo automaticamente, tentativo ${attempt+1} di 4…`);
+    await new Promise(r=>setTimeout(r,attempt*3000));
+  }
   const json=await res.json();
   const text=(json.candidates?.[0]?.content?.parts||[]).map(x=>x.text||"").join("").trim();
   if(!text)throw new Error("Gemini non ha restituito niente.");
