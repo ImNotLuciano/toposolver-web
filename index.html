@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1666b0">
+<meta name="theme-color" content="#000000">
 <title>TopoSolver Web</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Datatype:wght@400;500;700&family=Qwigley&display=swap" rel="stylesheet">
@@ -64,6 +64,26 @@ body,.card,button,textarea,select,input,.pill,.summary,.steps,.selfcheck,.toolba
 #theme{transition:transform .65s cubic-bezier(.34,1.56,.64,1),background-color .65s ease,color .65s ease,border-color .65s ease}
 #theme.spin{transform:rotate(360deg) scale(1.12)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Nero e bianco + Clear Glass iOS */
+:root{--ink:#0a0a0a;--muted:#555;--line:rgba(0,0,0,.14);--glass:rgba(255,255,255,.45);--glass2:rgba(255,255,255,.65);--acc:#000}
+body.dark{--ink:#fafafa;--muted:#bbb;--line:rgba(255,255,255,.22);--glass:rgba(20,20,20,.45);--glass2:rgba(35,35,35,.6);--acc:#fff}
+body{background:radial-gradient(circle at 12% 0,rgba(0,0,0,.16),transparent 42%),radial-gradient(circle at 90% 15%,rgba(0,0,0,.10),transparent 45%),radial-gradient(circle at 70% 105%,rgba(0,0,0,.14),transparent 42%),linear-gradient(140deg,#ffffff,#e8e8e8 55%,#d4d4d4)}
+body.dark{background:radial-gradient(circle at 12% 0,rgba(255,255,255,.14),transparent 42%),radial-gradient(circle at 90% 15%,rgba(255,255,255,.09),transparent 45%),radial-gradient(circle at 70% 105%,rgba(255,255,255,.11),transparent 42%),linear-gradient(140deg,#000,#171717 55%,#262626)}
+.card,.pill,.summary,pre,.steps,.selfcheck,.toolbar{backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -1px 0 rgba(0,0,0,.06),0 18px 45px rgba(0,0,0,.16)}
+body.dark .card,body.dark .pill,body.dark .summary,body.dark pre,body.dark .steps,body.dark .selfcheck,body.dark .toolbar{
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(255,255,255,.05),0 18px 45px rgba(0,0,0,.55)}
+button,textarea,select,.selfcheck input{backdrop-filter:blur(16px) saturate(180%);-webkit-backdrop-filter:blur(16px) saturate(180%);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 4px 14px rgba(0,0,0,.08)}
+button:hover{border-color:var(--ink)}
+button.primary,.tabs button.active{background:#000;color:#fff}
+body.dark button.primary,body.dark .tabs button.active{background:#fff;color:#000}
+h1,h2,.summary b,.steps .phaseTitle{color:var(--ink)}
+tr:hover td{background:rgba(127,127,127,.14)}
+.slider .track{background:linear-gradient(90deg,#000,#888,#fff);border:1px solid rgba(127,127,127,.4)}
+.spinner{border-color:rgba(127,127,127,.3);border-top-color:var(--ink);border-right-color:var(--muted)}
+#drawing{background:rgba(255,255,255,.94)}
+body.dark #drawing{background:rgba(10,10,10,.94)}
 </style>
 </head>
 <body>
